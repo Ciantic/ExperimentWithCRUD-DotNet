@@ -1,9 +1,12 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace UserService.Models;
 
 /// <summary>
 /// Links a user to a tenant. A user can belong to many tenants, and a tenant
 /// can have many users.
 /// </summary>
+[PrimaryKey(nameof(UserId), nameof(TenantId))]
 public sealed record Membership
 {
     public required Guid UserId { get; init; }

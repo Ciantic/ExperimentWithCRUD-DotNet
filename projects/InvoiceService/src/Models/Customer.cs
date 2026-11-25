@@ -1,21 +1,31 @@
 using InvoiceService.Primitives;
+using Microsoft.EntityFrameworkCore;
 using UserService.Models;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace InvoiceService.Models;
 
 /// <summary>Customer master data. Maps to the <c>customer</c> table.</summary>
+[Index(nameof(TenantId), nameof(Id), IsUnique = true)]
 public sealed record Customer
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required CustomerId Id { get; init; }
 
     public required TenantId TenantId { get; init; }
 
+    [Required]
     public required string Name { get; init; }
 
+    [Required]
     public required string Email { get; init; }
 
+    [Required]
     public required string Address { get; init; }
 
+    [Required]
     public required string BusinessId { get; init; }
 
     public string? EInvoiceAddress { get; init; }
@@ -24,8 +34,10 @@ public sealed record Customer
 
     public LanguageCode? Language { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
     public long Version { get; init; }

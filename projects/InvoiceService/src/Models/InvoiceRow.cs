@@ -1,11 +1,17 @@
 using InvoiceService.Primitives;
+using Microsoft.EntityFrameworkCore;
 using UserService.Models;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace InvoiceService.Models;
 
 /// <summary>Invoice line. Maps to the <c>invoice_row</c> table.</summary>
+[Index(nameof(InvoiceId))]
 public sealed record InvoiceRow
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required InvoiceRowId Id { get; init; }
 
     public required TenantId TenantId { get; init; }
@@ -14,6 +20,7 @@ public sealed record InvoiceRow
 
     public string? Description { get; init; }
 
+    [Precision(12, 3)]
     public decimal? Quantity { get; init; }
 
     public string? Unit { get; init; }
@@ -23,16 +30,21 @@ public sealed record InvoiceRow
     public TaxRate? TaxRate { get; init; }
 
     /// <summary>Maintained by the <c>invoice_row_amounts</c> trigger.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money NetAmount { get; init; }
 
     /// <summary>Maintained by the <c>invoice_row_amounts</c> trigger.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money TaxAmount { get; init; }
 
     /// <summary>Maintained by the <c>invoice_row_amounts</c> trigger.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money TotalAmount { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
     public long Version { get; init; }

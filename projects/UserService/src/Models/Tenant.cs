@@ -1,10 +1,14 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace UserService.Models;
 
 /// <summary>Tenant that owns users and, in turn, invoicing data.</summary>
 public sealed record Tenant
 {
+    [Key]
     public required TenantId Id { get; init; }
 
+    [Required]
     public required string Name { get; init; }
 }
 

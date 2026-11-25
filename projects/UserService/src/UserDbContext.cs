@@ -27,9 +27,6 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
 
         builder.Entity<Membership>(membership =>
         {
-            // A user joins a tenant at most once.
-            membership.HasKey(m => new { m.UserId, m.TenantId });
-
             membership.HasOne(m => m.User)
                 .WithMany(u => u.Memberships)
                 .HasForeignKey(m => m.UserId)

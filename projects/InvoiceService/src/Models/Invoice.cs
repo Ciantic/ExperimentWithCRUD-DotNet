@@ -1,11 +1,19 @@
 using InvoiceService.Primitives;
+using Microsoft.EntityFrameworkCore;
 using UserService.Models;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace InvoiceService.Models;
 
 /// <summary>Invoice header. Maps to the <c>invoice</c> table.</summary>
+[Index(nameof(TenantId), nameof(Id), IsUnique = true)]
+[Index(nameof(Number), IsUnique = true)]
+[Index(nameof(CustomerId))]
 public sealed record Invoice
 {
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required InvoiceId Id { get; init; }
 
     public required TenantId TenantId { get; init; }
@@ -23,23 +31,29 @@ public sealed record Invoice
     public DateOnly? DueDate { get; init; }
 
     /// <summary>Maintained by the <c>invoice_totals</c> trigger.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money NetAmount { get; init; }
 
     /// <summary>Maintained by the <c>invoice_totals</c> trigger.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money TaxAmount { get; init; }
 
     /// <summary>Generated column: <c>net_amount + tax_amount</c>.</summary>
+    [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money TotalAmount { get; init; }
 
     public string? Notes { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
     public DateTimeOffset? DeletedAt { get; init; }
 
     /// <summary>Optimistic concurrency token, bumped by database triggers.</summary>
+    [ConcurrencyCheck]
     public long Version { get; init; }
 
     public Tenant? Tenant { get; init; }
