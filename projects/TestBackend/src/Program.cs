@@ -1,3 +1,4 @@
+using Common.Serialization;
 using InvoiceService;
 using InvoiceService.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -5,19 +6,12 @@ using MockData;
 using Npgsql;
 using PgTestServer;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using UserService;
 
 namespace TestBackend;
 
 public static class Program
 {
-    private static readonly JsonSerializerOptions MockJsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     public static async Task Main(string[] args)
     {
         if (args.Contains("--mock-json", StringComparer.OrdinalIgnoreCase))
@@ -138,7 +132,7 @@ public static class Program
             data.Customers,
             data.Invoices,
         };
-        return JsonSerializer.Serialize(jsonData, MockJsonOptions);
+        return JsonSerializer.Serialize(jsonData, CommonJsonOptions.Default);
     }
 
     private static string[] GenerateSchemaScripts(IServiceProvider services)
