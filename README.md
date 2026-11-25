@@ -15,6 +15,9 @@ projects/
     src/                      # sources
     tests/
       InvoiceService.Tests.csproj
+  MockData/
+    MockData.csproj           # mock data seeding
+    src/
   PgTestServer/
     PgTestServer.csproj       # project at the project root
     src/                      # sources
@@ -46,9 +49,11 @@ same `Tenant` type into its own `DbContext`. Both contexts apply the shared
 `UserService.Persistence.TenantConfiguration`, so the table mapping and the
 `TenantId` value converter are defined once. EF Core relationships cannot cross
 `DbContext` boundaries — each context has its own model and change tracker, so
-the link is the shared CLR type plus the database foreign key. When several
-contexts share a database, let migrations (or one owning context) create each
-table; `EnsureCreated` does not compose across contexts.
+types are the link plus the database foreign key. When several contexts share a
+database, let migrations (or one owning context) create each table;
+`EnsureCreated` does not compose across contexts. EF Core does not model
+triggers, so `InvoiceService.Persistence.InvoiceTriggers.CreateSql` installs the
+amount/total triggers after the tables are created.
 
 ## Running the backend
 
@@ -59,9 +64,9 @@ dotnet run --project projects/TestBackend -- --test-db
 
 By default the backend uses the `ConnectionStrings:Postgres` database. Passing
 `--test-db` starts a disposable Podman-managed `postgres:18` container, creates
-a fresh database with the schema from both contexts, and registers the contexts
-against it; the container is removed when the app exits. Mock data is not seeded
-yet. Put `--test-db` last when combining it with other switches (a valueless
+a fresh database with the schema from both contexts, seeds mock data, and
+registers the contexts against it; the container is removed when the app exits.
+Put `--test-db` last when combining it with other switches (a valueless
 `--switch` consumes the following argument).
 
 Schema creation applies the DDL generated from both EF models with
@@ -80,6 +85,7 @@ so tests are isolated even from database-wide APIs like EF Core's
 | Project | Description |
 | ------- | ----------- |
 | `InvoiceService` | Invoicing domain and application services. |
+| `MockData` | Mock data seeding for the invoicing and user services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
 | `TestBackend` | Minimal API host that registers the service DbContexts. |
 | `UserService` | User and identity management (ASP.NET Core Identity). |

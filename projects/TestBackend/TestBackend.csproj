@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InvoiceService\InvoiceService.csproj" />
+    <ProjectReference Include="..\MockData\MockData.csproj" />
     <ProjectReference Include="..\PgTestServer\PgTestServer.csproj" />
     <ProjectReference Include="..\UserService\UserService.csproj" />
   </ItemGroup>

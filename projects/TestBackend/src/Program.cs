@@ -1,5 +1,7 @@
 using InvoiceService;
+using InvoiceService.Persistence;
 using Microsoft.EntityFrameworkCore;
+using MockData;
 using Npgsql;
 using PgTestServer;
 using UserService;
@@ -13,8 +15,8 @@ public static class Program
         var builder = WebApplication.CreateBuilder(args);
 
         // --test-db runs against a disposable PostgreSQL container instead of the
-        // configured database. The schema is created from both contexts; mock data
-        // will come later.
+        // configured database. The schema is created from both contexts, then
+        // mock data is inserted.
         var useTestDatabase = args.Contains("--test-db", StringComparer.OrdinalIgnoreCase);
 
         NpgsqlDataSource? testDatabase = null;
@@ -38,6 +40,8 @@ public static class Program
         if (useTestDatabase)
         {
             await EnsureSchemaAsync(app.Services);
+            await SeedMockDataAsync(app.Services);
+            Log.MockDataSeeded(app.Logger);
         }
 
         Log.UsingDatabase(
@@ -71,6 +75,7 @@ public static class Program
     private static async Task EnsureSchemaAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
+        var invoiceDb = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
 
         // EnsureCreated is database-wide: once the first context creates its tables,
         // the second sees tables and creates nothing. Generate the same DDL from both
@@ -78,12 +83,24 @@ public static class Program
         foreach (var context in new DbContext[]
                  {
                      scope.ServiceProvider.GetRequiredService<UserDbContext>(),
-                     scope.ServiceProvider.GetRequiredService<InvoiceDbContext>(),
+                     invoiceDb,
                  })
         {
             var script = MakeIdempotent(context.Database.GenerateCreateScript());
             await context.Database.ExecuteSqlRawAsync(script);
         }
+
+        // EF does not model triggers, so install the amount/total triggers after
+        // the tables exist.
+        await invoiceDb.Database.ExecuteSqlRawAsync(InvoiceTriggers.CreateSql);
+    }
+
+    private static async Task SeedMockDataAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        await MockDataSeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<UserDbContext>(),
+            scope.ServiceProvider.GetRequiredService<InvoiceDbContext>());
     }
 
     private static string MakeIdempotent(string script) =>
@@ -97,4 +114,7 @@ internal static partial class Log
 {
     [LoggerMessage(Level = LogLevel.Information, Message = "Using {Database}")]
     public static partial void UsingDatabase(ILogger logger, string database);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded mock data")]
+    public static partial void MockDataSeeded(ILogger logger);
 }

@@ -3,6 +3,9 @@
     <Project Path="projects/InvoiceService/InvoiceService.csproj" />
     <Project Path="projects/InvoiceService/tests/InvoiceService.Tests.csproj" />
   </Folder>
+  <Folder Name="/projects/MockData/">
+    <Project Path="projects/MockData/MockData.csproj" />
+  </Folder>
   <Folder Name="/projects/PgTestServer/">
     <Project Path="projects/PgTestServer/PgTestServer.csproj" />
     <Project Path="projects/PgTestServer/tests/PgTestServer.Tests.csproj" />
