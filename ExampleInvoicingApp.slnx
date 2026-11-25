@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/projects/InvoiceService/">
+    <Project Path="projects/InvoiceService/InvoiceService.csproj" />
+  </Folder>
+  <Folder Name="/projects/PgTestServer/">
+    <Project Path="projects/PgTestServer/PgTestServer.csproj" />
+    <Project Path="projects/PgTestServer/tests/PgTestServer.Tests.csproj" />
+  </Folder>
+</Solution>
