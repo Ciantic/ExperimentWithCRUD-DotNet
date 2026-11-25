@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using UserService.Models;
 
 namespace UserService;
@@ -10,10 +11,16 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
 {
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<TenantId>().HaveConversion<TenantIdConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
+        // UserService owns the tenant table; other contexts map the same shared type.
         builder.Entity<Tenant>(tenant =>
         {
             tenant.ToTable("tenant");
@@ -26,11 +33,18 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
         {
             // A user belongs to exactly one tenant.
             user.HasOne(u => u.Tenant)
-                .WithMany(t => t.Users)
+                .WithMany()
                 .HasForeignKey(u => u.TenantId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             user.HasIndex(u => u.TenantId);
         });
+    }
+}
+
+internal sealed class TenantIdConverter : ValueConverter<TenantId, Guid>
+{
+    public TenantIdConverter() : base(value => value.Value, value => new TenantId(value))
+    {
     }
 }

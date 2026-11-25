@@ -2,6 +2,7 @@ using InvoiceService.Models;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using UserService.Models;
 
 namespace InvoiceService;
 

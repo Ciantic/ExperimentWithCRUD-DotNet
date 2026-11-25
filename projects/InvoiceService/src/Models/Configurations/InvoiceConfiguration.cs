@@ -43,7 +43,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.HasIndex(x => x.CustomerId);
 
         // invoice_tenant_id_fkey
-        builder.HasOne<Tenant>()
+        builder.HasOne(x => x.Tenant)
             .WithMany()
             .HasForeignKey(x => x.TenantId)
             .OnDelete(DeleteBehavior.NoAction);

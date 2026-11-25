@@ -1,4 +1,5 @@
 using InvoiceService.Primitives;
+using UserService.Models;
 
 namespace InvoiceService.Models;
 
@@ -40,6 +41,8 @@ public sealed record Invoice
 
     /// <summary>Optimistic concurrency token, bumped by database triggers.</summary>
     public long Version { get; init; }
+
+    public Tenant? Tenant { get; init; }
 
     public Customer? Customer { get; init; }
 

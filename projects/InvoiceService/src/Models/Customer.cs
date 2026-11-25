@@ -1,4 +1,5 @@
 using InvoiceService.Primitives;
+using UserService.Models;
 
 namespace InvoiceService.Models;
 

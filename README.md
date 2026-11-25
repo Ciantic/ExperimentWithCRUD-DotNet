@@ -33,6 +33,16 @@ dotnet test
 dotnet pack -c Release
 ```
 
+## Persistence and contexts
+
+`UserService` owns the `tenant` table and the `Tenant` model. `InvoiceService`
+references `UserService` and maps that same `Tenant` type into its own
+`DbContext`. EF Core relationships cannot cross `DbContext` boundaries — each
+context has its own model and change tracker, so the link is the shared CLR
+type plus the database foreign key. When several contexts share a database, let
+migrations (or one owning context) create each table; `EnsureCreated` does not
+compose across contexts.
+
 ## Testing
 
 `PgTestServer` starts one Podman-managed `postgres:18` container shared by all

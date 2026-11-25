@@ -1,6 +1,7 @@
 using InvoiceService.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using UserService.Models;
 
 namespace InvoiceService.Models.Configurations;
 

@@ -7,7 +7,7 @@ public sealed class User : IdentityUser<Guid>
 {
     public string? DisplayName { get; set; }
 
-    public Guid TenantId { get; set; }
+    public TenantId TenantId { get; set; }
 
     public Tenant? Tenant { get; set; }
 }
