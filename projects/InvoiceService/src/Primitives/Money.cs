@@ -1,10 +1,13 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace InvoiceService.Primitives;
 
 /// <summary>
 /// Monetary amount with two decimals. Maps to <c>numeric(14,2)</c>.
 /// </summary>
+[JsonConverter(typeof(MoneyJsonConverter))]
 public readonly record struct Money(decimal Amount)
 {
     public static Money Zero => new(0m);
@@ -17,4 +20,21 @@ public readonly record struct Money(decimal Amount)
     public static Money operator -(Money left, Money right) => From(left.Amount - right.Amount);
 
     public override string ToString() => Amount.ToString("0.00", CultureInfo.InvariantCulture);
+}
+
+public sealed class MoneyJsonConverter : JsonConverter<Money>
+{
+    public override Money Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var text = reader.GetString();
+        if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            return Money.From(amount);
+        }
+
+        throw new JsonException("Money must be a decimal string.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, Money value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
 }

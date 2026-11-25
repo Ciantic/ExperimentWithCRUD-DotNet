@@ -4,14 +4,28 @@ using Microsoft.EntityFrameworkCore;
 using MockData;
 using Npgsql;
 using PgTestServer;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using UserService;
 
 namespace TestBackend;
 
 public static class Program
 {
+    private static readonly JsonSerializerOptions MockJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--mock-json", StringComparer.OrdinalIgnoreCase))
+        {
+            await Console.Out.WriteLineAsync(SerializeMockData());
+            return;
+        }
+
         var builder = WebApplication.CreateBuilder(args);
 
         // --test-db runs against a disposable PostgreSQL container instead of the
@@ -103,6 +117,28 @@ public static class Program
         await MockDataSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<UserDbContext>(),
             scope.ServiceProvider.GetRequiredService<InvoiceDbContext>());
+    }
+
+    private static string SerializeMockData()
+    {
+        var data = MockDataFactory.Create();
+        var jsonData = new
+        {
+            data.Tenants,
+            Users = data.Users.Select(user => new
+            {
+                user.Id,
+                user.UserName,
+                user.Email,
+                user.EmailConfirmed,
+                user.DisplayName,
+            }),
+            data.Memberships,
+            data.Sellers,
+            data.Customers,
+            data.Invoices,
+        };
+        return JsonSerializer.Serialize(jsonData, MockJsonOptions);
     }
 
     private static string[] GenerateSchemaScripts(IServiceProvider services)

@@ -22,6 +22,7 @@
 - Test: `dotnet test ExampleInvoicingApp.slnx`
 - Backend: `dotnet run --project projects/TestBackend`
 - Disposable backend DB: `dotnet run --project projects/TestBackend -- --test-db`
+- Mock data JSON: `dotnet run --project projects/TestBackend -- --mock-json`
 
 ## Conventions
 - Central Package Management: NuGet versions belong only in `Directory.Packages.props`; csproj files use versionless `PackageReference`.

@@ -61,6 +61,7 @@ amount/total triggers after the tables are created.
 dotnet run --project projects/TestBackend
 dotnet run --project projects/TestBackend -- --test-db
 dotnet run --project projects/TestBackend -- --show-schema
+dotnet run --project projects/TestBackend -- --mock-json
 ```
 
 By default the backend uses the `ConnectionStrings:Postgres` database. Passing
@@ -77,6 +78,10 @@ context it would see the first context's tables and create nothing.
 Passing `--show-schema` prints the same combined DDL and invoice trigger SQL to
 standard output, then exits without connecting to PostgreSQL or starting the
 web host.
+
+Passing `--mock-json` prints the mock tenants, users, memberships, sellers,
+customers, and invoices as indented JSON. It exits without starting the web
+host or connecting to PostgreSQL.
 
 ## Testing
 
