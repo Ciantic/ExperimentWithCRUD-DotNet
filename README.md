@@ -20,6 +20,9 @@ projects/
     src/                      # sources
     tests/
       PgTestServer.Tests.csproj
+  UserService/
+    UserService.csproj        # project at the project root
+    src/                      # UserDbContext + models
 ```
 
 ## Common commands
@@ -43,3 +46,4 @@ so tests are isolated even from database-wide APIs like EF Core's
 | ------- | ----------- |
 | `InvoiceService` | Invoicing domain and application services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
+| `UserService` | User and identity management (ASP.NET Core Identity). |
