@@ -13,6 +13,8 @@ projects/
   InvoiceService/
     InvoiceService.csproj     # project at the project root
     src/                      # sources
+    tests/
+      InvoiceService.Tests.csproj
   PgTestServer/
     PgTestServer.csproj       # project at the project root
     src/                      # sources
@@ -31,8 +33,9 @@ dotnet pack -c Release
 ## Testing
 
 `PgTestServer` starts one Podman-managed `postgres:18` container shared by all
-test processes in a run; every `DatabaseAsync()` call gets its own schema.
-Podman must be installed, and the image is pulled on first use.
+test processes in a run; every `DatabaseAsync()` call creates its own database,
+so tests are isolated even from database-wide APIs like EF Core's
+`EnsureCreated`. Podman must be installed, and the image is pulled on first use.
 
 ## Packages
 

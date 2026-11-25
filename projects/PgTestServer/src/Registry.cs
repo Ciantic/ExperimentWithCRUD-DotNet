@@ -23,23 +23,21 @@ internal sealed class Registry
     /// <summary>Serializes startup and cleanup across processes.</summary>
     public RegistryLock Lock()
     {
-        var file = new FileStream(
-            Path.Combine(_dir, "lock"),
-            FileMode.OpenOrCreate,
-            FileAccess.ReadWrite,
-            FileShare.ReadWrite);
+        // Open with a raw descriptor: FileStream implements FileShare with its own
+        // advisory lock on Unix, which would collide with the LOCK_EX below.
+        var fd = NativeMethods.OpenLockFile(Path.Combine(_dir, "lock"));
 
         while (true)
         {
-            if (NativeMethods.Flock((int)file.SafeFileHandle.DangerousGetHandle(), NativeMethods.LockEx) == 0)
+            if (NativeMethods.Flock(fd, NativeMethods.LockEx) == 0)
             {
-                return new RegistryLock(file);
+                return new RegistryLock(fd);
             }
 
             var error = Marshal.GetLastPInvokeError();
             if (error != NativeMethods.Eintr)
             {
-                file.Dispose();
+                NativeMethods.CloseFile(fd);
                 throw new IOException($"failed to lock the shared test server (errno {error})");
             }
         }
@@ -168,29 +166,30 @@ internal sealed class Registry
 
 internal sealed record ServerInfo(string Image, string Container, int Port);
 
-internal sealed class RegistryLock(FileStream file) : IDisposable
+internal sealed class RegistryLock(int fd) : IDisposable
 {
-    private FileStream? _file = file;
+    private int _fd = fd;
 
     public void Dispose()
     {
-        var file = _file;
-        if (file is null)
+        if (_fd < 0)
         {
             return;
         }
 
-        _file = null;
-        if (NativeMethods.Flock((int)file.SafeFileHandle.DangerousGetHandle(), NativeMethods.LockUn) != 0)
+        var handle = _fd;
+        _fd = -1;
+
+        if (NativeMethods.Flock(handle, NativeMethods.LockUn) != 0)
         {
-            // Unlocking is best effort; disposing the descriptor releases the lock anyway.
+            // Unlocking is best effort; closing the descriptor releases the lock anyway.
         }
 
-        file.Dispose();
+        NativeMethods.CloseFile(handle);
     }
 }
 
-internal static class NativeMethods
+internal static partial class NativeMethods
 {
     public const int LockEx = 2;
     public const int LockUn = 8;
@@ -198,14 +197,45 @@ internal static class NativeMethods
 
     private const int Eperm = 1;
 
+    private const int OpenReadWrite = 0x0002;
+    private const int OpenCreate = 0x0040;
+    private const int OpenCloseOnExec = 0x80000;
+    private const int FilePermissions = 0x1A4; // 0644
+
     [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
     public static extern int Flock(int fd, int operation);
+
+    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Open(string path, int flags, int mode);
+
+    [DllImport("libc", EntryPoint = "close", SetLastError = true)]
+    private static extern int Close(int fd);
 
     [DllImport("libc", EntryPoint = "geteuid", SetLastError = true)]
     private static extern uint GetEffectiveUid();
 
     [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
     private static extern int Kill(int pid, int signal);
+
+    public static int OpenLockFile(string path)
+    {
+        var fd = Open(path, OpenReadWrite | OpenCreate | OpenCloseOnExec, FilePermissions);
+        if (fd >= 0)
+        {
+            return fd;
+        }
+
+        var error = Marshal.GetLastPInvokeError();
+        throw new IOException($"failed to open the shared test server lock (errno {error})");
+    }
+
+    public static void CloseFile(int fd)
+    {
+        if (Close(fd) != 0)
+        {
+            // Best effort; the descriptor is unusable either way.
+        }
+    }
 
     public static int GetEuid() => (int)GetEffectiveUid();
 

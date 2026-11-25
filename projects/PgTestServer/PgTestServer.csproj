@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>Test support library for running a disposable PostgreSQL server.</Description>
   </PropertyGroup>
 

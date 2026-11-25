@@ -6,7 +6,7 @@ namespace PgTestServer;
 
 /// <summary>
 /// Runs one PostgreSQL container for all test processes and hands out one
-/// isolated schema per test.
+/// isolated database per test.
 /// </summary>
 public sealed class PgtestServer
 {
@@ -53,25 +53,22 @@ public sealed class PgtestServer
     }
 
     /// <summary>
-    /// Creates a fresh schema and a data source whose connections default to it.
+    /// Creates a fresh database and a pooled data source connected to it.
+    /// Database-level isolation keeps database-wide APIs such as EF Core's
+    /// <c>EnsureCreated</c> and migrations working as they would in production.
     /// </summary>
     public async Task<NpgsqlDataSource> DatabaseAsync()
     {
-        var startedAt = StartedAtNanos.Value;
-        var schema = $"test_{Environment.ProcessId}_{startedAt}_{Interlocked.Increment(ref _counter) - 1}";
+        var name = $"test_{Environment.ProcessId}_{StartedAtNanos.Value}_{Interlocked.Increment(ref _counter) - 1}";
 
-        var dataSource = NpgsqlDataSource.Create(ConnectionString(Port, $"{schema},public"));
-        try
+        await using (var admin = new NpgsqlConnection(ConnectionString(Port)))
         {
-            await using var command = dataSource.CreateCommand($"CREATE SCHEMA {schema}");
+            await admin.OpenAsync().ConfigureAwait(false);
+            await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
             await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-            return dataSource;
         }
-        catch
-        {
-            await dataSource.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+
+        return NpgsqlDataSource.Create(ConnectionString(Port, database: name, usePool: true));
     }
 
     private static async Task<PgtestServer> AttachAsync()
@@ -161,7 +158,7 @@ public sealed class PgtestServer
         }
     }
 
-    private static string ConnectionString(int port, string? searchPath = null)
+    private static string ConnectionString(int port, string? database = null, bool usePool = false)
     {
         var builder = new NpgsqlConnectionStringBuilder
         {
@@ -169,12 +166,11 @@ public sealed class PgtestServer
             Port = port,
             Username = User,
             Password = Password,
-            Database = DatabaseName,
+            Database = database ?? DatabaseName,
         };
 
-        if (searchPath is not null)
+        if (usePool)
         {
-            builder.SearchPath = searchPath;
             builder.MaxPoolSize = PoolSize;
             builder.MinPoolSize = 1;
         }
