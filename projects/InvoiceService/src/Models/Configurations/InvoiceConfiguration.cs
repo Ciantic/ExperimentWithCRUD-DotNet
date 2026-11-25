@@ -9,27 +9,15 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 {
     public void Configure(EntityTypeBuilder<Invoice> builder)
     {
-        builder.ToTable("invoice");
-
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("uuidv7()");
-        builder.Property(x => x.TenantId).HasColumnName("tenant_id");
-        builder.Property(x => x.Number).HasColumnName("number");
-        builder.Property(x => x.CustomerId).HasColumnName("customer_id");
-        builder.Property(x => x.SellerId).HasColumnName("seller_id");
-        builder.Property(x => x.Language).HasColumnName("language");
-        builder.Property(x => x.IssueDate).HasColumnName("issue_date");
-        builder.Property(x => x.DueDate).HasColumnName("due_date");
-        builder.Property(x => x.NetAmount).HasColumnName("net_amount").HasDefaultValue(Money.Zero);
-        builder.Property(x => x.TaxAmount).HasColumnName("tax_amount").HasDefaultValue(Money.Zero);
-        builder.Property(x => x.TotalAmount).HasColumnName("total_amount")
-            .HasComputedColumnSql("\"net_amount\" + \"tax_amount\"", stored: false);
-        builder.Property(x => x.Notes).HasColumnName("notes");
-        builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
-        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasDefaultValueSql("now()");
-        builder.Property(x => x.DeletedAt).HasColumnName("deleted_at");
+        builder.Property(x => x.Id).HasDefaultValueSql("uuidv7()");
+        builder.Property(x => x.NetAmount).HasDefaultValue(Money.Zero);
+        builder.Property(x => x.TaxAmount).HasDefaultValue(Money.Zero);
+        builder.Property(x => x.TotalAmount)
+            .HasComputedColumnSql("\"NetAmount\" + \"TaxAmount\"", stored: false);
+        builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
         builder.Property(x => x.Version)
-            .HasColumnName("version")
             .HasDefaultValue(0L)
             .IsConcurrencyToken();
 

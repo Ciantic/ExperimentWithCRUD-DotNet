@@ -14,10 +14,8 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 {
     public void Configure(EntityTypeBuilder<Tenant> builder)
     {
-        builder.ToTable("tenant");
         builder.HasKey(t => t.Id);
-        builder.Property(t => t.Id).HasColumnName("id");
-        builder.Property(t => t.Name).HasColumnName("name").IsRequired();
+        builder.Property(t => t.Name).IsRequired();
     }
 }
 

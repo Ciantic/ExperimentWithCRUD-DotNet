@@ -19,7 +19,8 @@ public sealed class InvoiceDbContextTests
 
         Assert.True(await db.Database.EnsureCreatedAsync());
 
-        await using var command = dataSource.CreateCommand("SELECT to_regclass('customer')::text");
-        Assert.Equal("customer", (string?)await command.ExecuteScalarAsync());
+        await using var command = dataSource.CreateCommand(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'Customers')");
+        Assert.True((bool?)await command.ExecuteScalarAsync());
     }
 }

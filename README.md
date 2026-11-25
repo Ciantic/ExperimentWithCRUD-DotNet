@@ -60,6 +60,7 @@ amount/total triggers after the tables are created.
 ```bash
 dotnet run --project projects/TestBackend
 dotnet run --project projects/TestBackend -- --test-db
+dotnet run --project projects/TestBackend -- --show-schema
 ```
 
 By default the backend uses the `ConnectionStrings:Postgres` database. Passing
@@ -72,6 +73,10 @@ Put `--test-db` last when combining it with other switches (a valueless
 Schema creation applies the DDL generated from both EF models with
 `IF NOT EXISTS`, because `EnsureCreated` is database-wide: used with the second
 context it would see the first context's tables and create nothing.
+
+Passing `--show-schema` prints the same combined DDL and invoice trigger SQL to
+standard output, then exits without connecting to PostgreSQL or starting the
+web host.
 
 ## Testing
 

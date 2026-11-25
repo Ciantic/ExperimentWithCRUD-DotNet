@@ -10,9 +10,9 @@ public static class InvoiceTriggers
     public const string CreateSql = """
         create or replace function invoice_row_amounts() returns trigger language plpgsql as $$
         begin
-            new.net_amount := round(coalesce(new.quantity, 0) * coalesce(new.unit_price, 0), 2);
-            new.tax_amount := round(new.net_amount * coalesce(new.tax_rate, 0), 2);
-            new.total_amount := new.net_amount + new.tax_amount;
+            new."NetAmount" := round(coalesce(new."Quantity", 0) * coalesce(new."UnitPrice", 0), 2);
+            new."TaxAmount" := round(new."NetAmount" * coalesce(new."TaxRate", 0), 2);
+            new."TotalAmount" := new."NetAmount" + new."TaxAmount";
             return new;
         end;
         $$;
@@ -20,19 +20,19 @@ public static class InvoiceTriggers
         create or replace function invoice_row_totals() returns trigger language plpgsql as $$
         begin
             if tg_op = 'DELETE' then
-                update invoice set updated_at = now(), version = version + 1
-                where id = old.invoice_id and tenant_id = old.tenant_id;
+                update "Invoices" set "UpdatedAt" = now(), "Version" = "Version" + 1
+                where "Id" = old."InvoiceId" and "TenantId" = old."TenantId";
                 return old;
             end if;
 
-            update invoice set updated_at = now(), version = version + 1
-            where id = new.invoice_id and tenant_id = new.tenant_id;
+            update "Invoices" set "UpdatedAt" = now(), "Version" = "Version" + 1
+            where "Id" = new."InvoiceId" and "TenantId" = new."TenantId";
 
             if tg_op = 'UPDATE'
-                and (old.invoice_id, old.tenant_id) is distinct from (new.invoice_id, new.tenant_id)
+                and (old."InvoiceId", old."TenantId") is distinct from (new."InvoiceId", new."TenantId")
             then
-                update invoice set updated_at = now(), version = version + 1
-                where id = old.invoice_id and tenant_id = old.tenant_id;
+                update "Invoices" set "UpdatedAt" = now(), "Version" = "Version" + 1
+                where "Id" = old."InvoiceId" and "TenantId" = old."TenantId";
             end if;
 
             return new;
@@ -41,30 +41,30 @@ public static class InvoiceTriggers
 
         create or replace function invoice_totals() returns trigger language plpgsql as $$
         begin
-            new.net_amount := coalesce((
-                select sum(net_amount) from invoice_row
-                where invoice_id = new.id and tenant_id = new.tenant_id
+            new."NetAmount" := coalesce((
+                select sum("NetAmount") from "InvoiceRows"
+                where "InvoiceId" = new."Id" and "TenantId" = new."TenantId"
             ), 0);
-            new.tax_amount := coalesce((
-                select sum(tax_amount) from invoice_row
-                where invoice_id = new.id and tenant_id = new.tenant_id
+            new."TaxAmount" := coalesce((
+                select sum("TaxAmount") from "InvoiceRows"
+                where "InvoiceId" = new."Id" and "TenantId" = new."TenantId"
             ), 0);
             return new;
         end;
         $$;
 
         create or replace trigger invoice_totals
-        before insert or update on invoice
+        before insert or update on "Invoices"
         for each row
         execute function invoice_totals();
 
         create or replace trigger invoice_row_amounts
-        before insert or update on invoice_row
+        before insert or update on "InvoiceRows"
         for each row
         execute function invoice_row_amounts();
 
         create or replace trigger invoice_row_totals
-        after insert or update or delete on invoice_row
+        after insert or update or delete on "InvoiceRows"
         for each row
         execute function invoice_row_totals();
         """;

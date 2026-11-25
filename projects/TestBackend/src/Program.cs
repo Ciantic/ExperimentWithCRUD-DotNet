@@ -18,9 +18,10 @@ public static class Program
         // configured database. The schema is created from both contexts, then
         // mock data is inserted.
         var useTestDatabase = args.Contains("--test-db", StringComparer.OrdinalIgnoreCase);
+        var showSchema = args.Contains("--show-schema", StringComparer.OrdinalIgnoreCase);
 
         NpgsqlDataSource? testDatabase = null;
-        if (useTestDatabase)
+        if (useTestDatabase && !showSchema)
         {
             var server = await PgtestServer.StartAsync();
             testDatabase = await server.DatabaseAsync();
@@ -36,6 +37,15 @@ public static class Program
             Configure(options, testDatabase, connectionString));
 
         var app = builder.Build();
+
+        if (showSchema)
+        {
+            await Console.Out.WriteLineAsync(
+                string.Join(
+                    Environment.NewLine,
+                    GenerateSchemaScripts(app.Services).Append(InvoiceTriggers.CreateSql)));
+            return;
+        }
 
         if (useTestDatabase)
         {
@@ -77,17 +87,9 @@ public static class Program
         using var scope = services.CreateScope();
         var invoiceDb = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
 
-        // EnsureCreated is database-wide: once the first context creates its tables,
-        // the second sees tables and creates nothing. Generate the same DDL from both
-        // models instead and apply it idempotently; both map the shared tenant table.
-        foreach (var context in new DbContext[]
-                 {
-                     scope.ServiceProvider.GetRequiredService<UserDbContext>(),
-                     invoiceDb,
-                 })
+        foreach (var script in GenerateSchemaScripts(scope.ServiceProvider))
         {
-            var script = MakeIdempotent(context.Database.GenerateCreateScript());
-            await context.Database.ExecuteSqlRawAsync(script);
+            await invoiceDb.Database.ExecuteSqlRawAsync(script);
         }
 
         // EF does not model triggers, so install the amount/total triggers after
@@ -101,6 +103,22 @@ public static class Program
         await MockDataSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<UserDbContext>(),
             scope.ServiceProvider.GetRequiredService<InvoiceDbContext>());
+    }
+
+    private static string[] GenerateSchemaScripts(IServiceProvider services)
+    {
+        // EnsureCreated is database-wide: once the first context creates its tables,
+        // the second sees tables and creates nothing. Generate the same DDL from both
+        // models instead and apply it idempotently; both map the shared tenant table.
+        var contexts = new DbContext[]
+        {
+            services.GetRequiredService<UserDbContext>(),
+            services.GetRequiredService<InvoiceDbContext>(),
+        };
+
+        return contexts
+            .Select(context => MakeIdempotent(context.Database.GenerateCreateScript()))
+            .ToArray();
     }
 
     private static string MakeIdempotent(string script) =>

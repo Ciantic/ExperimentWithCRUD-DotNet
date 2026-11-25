@@ -1,5 +1,8 @@
 # AGENTS
 
+- This application is not in production: when making backwards incompatible
+  changes, old behavior need not be referenced or maintained.
+
 ## Repository
 - .NET 11 solution (`ExampleInvoicingApp.slnx`), SDK pinned in `global.json` (preview build).
 - EF Core 11 + Npgsql; PostgreSQL 18 is the target.
@@ -25,7 +28,7 @@
 - Shared compiler/analyzer settings live in `Directory.Build.props` (nullable, implicit usings, warnings as errors).
 - Use file-scoped namespaces and `sealed record` domain models with `required`/`init`. `User`/`Role` must stay classes (Identity base types).
 - A csproj at the project root must exclude its test tree: `<Compile Remove="tests/**" />` (plus `None`/`EmbeddedResource`).
-- Map invoice tables/columns explicitly in snake_case.
+- Use EF Core's default table and column casing.
 - Keep one `DbContext` per service. EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
 - Keep `TestBackend` as `Program`/`Main` (no top-level statements) and use `[LoggerMessage]` logging (CA1848 is an error).
