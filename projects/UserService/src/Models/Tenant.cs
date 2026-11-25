@@ -1,5 +1,5 @@
+using Common.Serialization;
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace UserService.Models;
@@ -15,26 +15,12 @@ public sealed record Tenant
 }
 
 /// <summary>Strongly typed tenant identifier. Every aggregate is scoped by a tenant.</summary>
-[JsonConverter(typeof(TenantIdJsonConverter))]
-public readonly record struct TenantId(Guid Value)
+[JsonConverter(typeof(GuidIdJsonConverter<TenantId>))]
+public readonly record struct TenantId(Guid Value) : IGuidId<TenantId>
 {
     public static TenantId New() => new(Guid.CreateVersion7());
 
+    public static TenantId From(Guid value) => new(value);
+
     public override string ToString() => Value.ToString();
-}
-
-public sealed class TenantIdJsonConverter : JsonConverter<TenantId>
-{
-    public override TenantId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (Guid.TryParse(reader.GetString(), out var value))
-        {
-            return new TenantId(value);
-        }
-
-        throw new JsonException("TenantId must be a valid GUID string.");
-    }
-
-    public override void Write(Utf8JsonWriter writer, TenantId value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.Value);
 }

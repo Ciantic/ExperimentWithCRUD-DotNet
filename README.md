@@ -10,6 +10,9 @@ global.json                   Pinned SDK version
 Directory.Build.props         Shared compiler, analysis and packaging settings
 Directory.Packages.props      Central Package Management (single source for NuGet versions)
 projects/
+  Common/
+    Common.csproj             # shared serialization infrastructure
+    src/
   InvoiceService/
     InvoiceService.csproj     # project at the project root
     src/                      # sources

@@ -1,9 +1,9 @@
+using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
 using UserService.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace InvoiceService.Models;
@@ -53,26 +53,12 @@ public sealed record InvoiceRow
 }
 
 /// <summary>Strongly typed invoice row identifier.</summary>
-[JsonConverter(typeof(InvoiceRowIdJsonConverter))]
-public readonly record struct InvoiceRowId(Guid Value)
+[JsonConverter(typeof(GuidIdJsonConverter<InvoiceRowId>))]
+public readonly record struct InvoiceRowId(Guid Value) : IGuidId<InvoiceRowId>
 {
     public static InvoiceRowId New() => new(Guid.CreateVersion7());
 
+    public static InvoiceRowId From(Guid value) => new(value);
+
     public override string ToString() => Value.ToString();
-}
-
-public sealed class InvoiceRowIdJsonConverter : JsonConverter<InvoiceRowId>
-{
-    public override InvoiceRowId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (Guid.TryParse(reader.GetString(), out var value))
-        {
-            return new InvoiceRowId(value);
-        }
-
-        throw new JsonException("InvoiceRowId must be a valid GUID string.");
-    }
-
-    public override void Write(Utf8JsonWriter writer, InvoiceRowId value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.Value);
 }

@@ -1,9 +1,9 @@
+using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
 using UserService.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace InvoiceService.Models;
@@ -46,26 +46,12 @@ public sealed record Customer
 }
 
 /// <summary>Strongly typed customer identifier.</summary>
-[JsonConverter(typeof(CustomerIdJsonConverter))]
-public readonly record struct CustomerId(Guid Value)
+[JsonConverter(typeof(GuidIdJsonConverter<CustomerId>))]
+public readonly record struct CustomerId(Guid Value) : IGuidId<CustomerId>
 {
     public static CustomerId New() => new(Guid.CreateVersion7());
 
+    public static CustomerId From(Guid value) => new(value);
+
     public override string ToString() => Value.ToString();
-}
-
-public sealed class CustomerIdJsonConverter : JsonConverter<CustomerId>
-{
-    public override CustomerId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (Guid.TryParse(reader.GetString(), out var value))
-        {
-            return new CustomerId(value);
-        }
-
-        throw new JsonException("CustomerId must be a valid GUID string.");
-    }
-
-    public override void Write(Utf8JsonWriter writer, CustomerId value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.Value);
 }

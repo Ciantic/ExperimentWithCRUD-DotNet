@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/projects/Common/">
+    <Project Path="projects/Common/Common.csproj" />
+  </Folder>
   <Folder Name="/projects/InvoiceService/">
     <Project Path="projects/InvoiceService/InvoiceService.csproj" />
     <Project Path="projects/InvoiceService/tests/InvoiceService.Tests.csproj" />

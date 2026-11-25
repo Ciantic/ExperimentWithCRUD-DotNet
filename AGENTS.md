@@ -10,6 +10,7 @@
 - Sources live in `src/`; tests in `tests/` when present.
 
 ## Projects
+- `Common` — shared serialization infrastructure, including strongly typed ID JSON conversion.
 - `InvoiceService` — invoicing model + `InvoiceDbContext`; trigger SQL in `InvoiceTriggers`.
 - `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext`.
 - `MockData` — seeds both contexts (`MockDataSeeder`).
