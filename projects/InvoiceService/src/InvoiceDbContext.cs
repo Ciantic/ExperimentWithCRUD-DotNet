@@ -3,6 +3,7 @@ using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using UserService.Models;
+using UserService.Persistence;
 
 namespace InvoiceService;
 
@@ -42,14 +43,10 @@ public sealed class InvoiceDbContext(DbContextOptions<InvoiceDbContext> options)
         configurationBuilder.Properties<LanguageCode>().HaveConversion<LanguageCodeConverter>();
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InvoiceDbContext).Assembly);
-}
-
-internal sealed class TenantIdConverter : ValueConverter<TenantId, Guid>
-{
-    public TenantIdConverter() : base(value => value.Value, value => new TenantId(value))
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InvoiceDbContext).Assembly);
+        modelBuilder.ApplyConfiguration(new TenantConfiguration());
     }
 }
 

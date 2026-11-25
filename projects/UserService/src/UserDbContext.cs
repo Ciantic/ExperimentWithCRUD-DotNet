@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using UserService.Models;
+using UserService.Persistence;
 
 namespace UserService;
 
@@ -20,14 +20,8 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
     {
         base.OnModelCreating(builder);
 
-        // UserService owns the tenant table; other contexts map the same shared type.
-        builder.Entity<Tenant>(tenant =>
-        {
-            tenant.ToTable("tenant");
-            tenant.HasKey(t => t.Id);
-            tenant.Property(t => t.Id).HasColumnName("id");
-            tenant.Property(t => t.Name).HasColumnName("name").IsRequired();
-        });
+        // UserService owns the tenant table; other contexts apply the same mapping.
+        builder.ApplyConfiguration(new TenantConfiguration());
 
         builder.Entity<User>(user =>
         {
@@ -39,12 +33,5 @@ public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
 
             user.HasIndex(u => u.TenantId);
         });
-    }
-}
-
-internal sealed class TenantIdConverter : ValueConverter<TenantId, Guid>
-{
-    public TenantIdConverter() : base(value => value.Value, value => new TenantId(value))
-    {
     }
 }
