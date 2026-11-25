@@ -7,6 +7,9 @@
     <Project Path="projects/PgTestServer/PgTestServer.csproj" />
     <Project Path="projects/PgTestServer/tests/PgTestServer.Tests.csproj" />
   </Folder>
+  <Folder Name="/projects/TestBackend/">
+    <Project Path="projects/TestBackend/TestBackend.csproj" />
+  </Folder>
   <Folder Name="/projects/UserService/">
     <Project Path="projects/UserService/UserService.csproj" />
   </Folder>

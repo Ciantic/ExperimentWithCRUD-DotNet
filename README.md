@@ -20,6 +20,10 @@ projects/
     src/                      # sources
     tests/
       PgTestServer.Tests.csproj
+  TestBackend/
+    TestBackend.csproj        # minimal API host
+    appsettings.json
+    src/                      # Program.cs
   UserService/
     UserService.csproj        # project at the project root
     src/                      # UserDbContext + models
@@ -43,6 +47,24 @@ type plus the database foreign key. When several contexts share a database, let
 migrations (or one owning context) create each table; `EnsureCreated` does not
 compose across contexts.
 
+## Running the backend
+
+```bash
+dotnet run --project projects/TestBackend
+dotnet run --project projects/TestBackend -- --test-db
+```
+
+By default the backend uses the `ConnectionStrings:Postgres` database. Passing
+`--test-db` starts a disposable Podman-managed `postgres:18` container, creates
+a fresh database with the schema from both contexts, and registers the contexts
+against it; the container is removed when the app exits. Mock data is not seeded
+yet. Put `--test-db` last when combining it with other switches (a valueless
+`--switch` consumes the following argument).
+
+Schema creation applies the DDL generated from both EF models with
+`IF NOT EXISTS`, because `EnsureCreated` is database-wide: used with the second
+context it would see the first context's tables and create nothing.
+
 ## Testing
 
 `PgTestServer` starts one Podman-managed `postgres:18` container shared by all
@@ -50,10 +72,11 @@ test processes in a run; every `DatabaseAsync()` call creates its own database,
 so tests are isolated even from database-wide APIs like EF Core's
 `EnsureCreated`. Podman must be installed, and the image is pulled on first use.
 
-## Packages
+## Projects
 
-| Package | Description |
+| Project | Description |
 | ------- | ----------- |
 | `InvoiceService` | Invoicing domain and application services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
+| `TestBackend` | Minimal API host that registers the service DbContexts. |
 | `UserService` | User and identity management (ASP.NET Core Identity). |
