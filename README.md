@@ -39,9 +39,10 @@ dotnet pack -c Release
 
 ## Persistence and contexts
 
-`UserService` owns the `tenant` table and the `Tenant` model. `InvoiceService`
-references `UserService` and maps that same `Tenant` type into its own
-`DbContext`. Both contexts apply the shared
+`UserService` owns the `tenant` table and the `Tenant` model. Users belong to
+tenants through the `Membership` join entity (many-to-many), keyed by
+`(user_id, tenant_id)`. `InvoiceService` references `UserService` and maps the
+same `Tenant` type into its own `DbContext`. Both contexts apply the shared
 `UserService.Persistence.TenantConfiguration`, so the table mapping and the
 `TenantId` value converter are defined once. EF Core relationships cannot cross
 `DbContext` boundaries — each context has its own model and change tracker, so

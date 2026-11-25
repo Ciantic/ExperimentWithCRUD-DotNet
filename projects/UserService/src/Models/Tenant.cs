@@ -1,11 +1,11 @@
 namespace UserService.Models;
 
 /// <summary>Tenant that owns users and, in turn, invoicing data.</summary>
-public sealed class Tenant
+public sealed record Tenant
 {
-    public required TenantId Id { get; set; }
+    public required TenantId Id { get; init; }
 
-    public required string Name { get; set; }
+    public required string Name { get; init; }
 }
 
 /// <summary>Strongly typed tenant identifier. Every aggregate is scoped by a tenant.</summary>
