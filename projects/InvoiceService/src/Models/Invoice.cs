@@ -1,3 +1,4 @@
+using Common.Attributes;
 using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
@@ -12,12 +13,15 @@ namespace InvoiceService.Models;
 [Index(nameof(TenantId), nameof(Id), IsUnique = true)]
 [Index(nameof(Number), IsUnique = true)]
 [Index(nameof(CustomerId))]
+[DbPatchable]
+[DbInsertable]
 public sealed record Invoice
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required InvoiceId Id { get; init; }
 
+    [DbTenant]
     public required TenantId TenantId { get; init; }
 
     public string? Number { get; init; }
@@ -46,15 +50,19 @@ public sealed record Invoice
 
     public string? Notes { get; init; }
 
+    [DbCreatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DbUpdatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
+    [DbDeletedAt]
     public DateTimeOffset? DeletedAt { get; init; }
 
     /// <summary>Optimistic concurrency token, bumped by database triggers.</summary>
+    [DbVersion]
     [ConcurrencyCheck]
     public long Version { get; init; }
 

@@ -1,3 +1,4 @@
+using Common.Attributes;
 using Common.Serialization;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
@@ -5,6 +6,7 @@ using System.Text.Json.Serialization;
 namespace UserService.Models;
 
 /// <summary>Tenant that owns users and, in turn, invoicing data.</summary>
+[DbInsertable]
 public sealed record Tenant
 {
     [Key]

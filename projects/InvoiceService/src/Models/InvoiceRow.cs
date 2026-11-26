@@ -1,3 +1,4 @@
+using Common.Attributes;
 using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
@@ -10,12 +11,15 @@ namespace InvoiceService.Models;
 
 /// <summary>Invoice line. Maps to the <c>invoice_row</c> table.</summary>
 [Index(nameof(InvoiceId))]
+[DbPatchable]
+[DbInsertable]
 public sealed record InvoiceRow
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required InvoiceRowId Id { get; init; }
 
+    [DbTenant]
     public required TenantId TenantId { get; init; }
 
     public required InvoiceId InvoiceId { get; init; }
@@ -43,12 +47,15 @@ public sealed record InvoiceRow
     [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
     public Money TotalAmount { get; init; }
 
+    [DbCreatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DbUpdatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
+    [DbVersion]
     public long Version { get; init; }
 }
 

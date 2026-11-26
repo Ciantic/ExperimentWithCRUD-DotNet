@@ -1,3 +1,4 @@
+using Common.Attributes;
 using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
@@ -10,12 +11,15 @@ namespace InvoiceService.Models;
 
 /// <summary>Seller (issuer) master data. Maps to the <c>seller</c> table.</summary>
 [Index(nameof(TenantId), nameof(Id), IsUnique = true)]
+[DbPatchable]
+[DbInsertable]
 public sealed record Seller
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required SellerId Id { get; init; }
 
+    [DbTenant]
     public required TenantId TenantId { get; init; }
 
     [Required]
@@ -30,12 +34,15 @@ public sealed record Seller
 
     public LanguageCode? Language { get; init; }
 
+    [DbCreatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset CreatedAt { get; init; }
 
+    [DbUpdatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public required DateTimeOffset UpdatedAt { get; init; }
 
+    [DbVersion]
     public long Version { get; init; }
 }
 

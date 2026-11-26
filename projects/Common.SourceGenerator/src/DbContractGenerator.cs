@@ -1,0 +1,611 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Common.SourceGenerator;
+
+/// <summary>
+/// Generates patch and insert contracts for types marked with
+/// <c>Common.Attributes.DbPatchableAttribute</c> and
+/// <c>Common.Attributes.DbInsertableAttribute</c>.
+/// </summary>
+[Generator(LanguageNames.CSharp)]
+public sealed class DbContractGenerator : IIncrementalGenerator
+{
+    private const string DbPatchableAttributeName = "Common.Attributes.DbPatchableAttribute";
+    private const string DbInsertableAttributeName = "Common.Attributes.DbInsertableAttribute";
+    private const string DbVersionAttributeName = "Common.Attributes.DbVersionAttribute";
+    private const string DbTenantAttributeName = "Common.Attributes.DbTenantAttribute";
+    private const string DbCreatedAtAttributeName = "Common.Attributes.DbCreatedAtAttribute";
+    private const string DbUpdatedAtAttributeName = "Common.Attributes.DbUpdatedAtAttribute";
+    private const string DbDeletedAtAttributeName = "Common.Attributes.DbDeletedAtAttribute";
+    private const string KeyAttributeName = "System.ComponentModel.DataAnnotations.KeyAttribute";
+    private const string PrimaryKeyAttributeName = "Microsoft.EntityFrameworkCore.PrimaryKeyAttribute";
+    private const string RequiredAttributeName = "System.ComponentModel.DataAnnotations.RequiredAttribute";
+    private const string NotMappedAttributeName = "System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute";
+    private const string DatabaseGeneratedAttributeName = "System.ComponentModel.DataAnnotations.Schema.DatabaseGeneratedAttribute";
+
+    private const int DatabaseGeneratedIdentity = 1;
+    private const int DatabaseGeneratedComputed = 2;
+
+    private static readonly SymbolDisplayFormat TypeFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
+            SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
+            | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
+    private static readonly DiagnosticDescriptor MissingKey = new(
+        id: "DBC001",
+        title: "Generated entity has no key",
+        messageFormat: "Type '{0}' must have a property marked with [Key] or [PrimaryKey] to generate contracts",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor MissingVersion = new(
+        id: "DBC002",
+        title: "Patchable entity has no version",
+        messageFormat: "Patchable type '{0}' must have exactly one property marked with [DbVersion]",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor MultipleVersions = new(
+        id: "DBC003",
+        title: "Entity has multiple versions",
+        messageFormat: "Type '{0}' must have at most one property marked with [DbVersion]",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor MultipleTenants = new(
+        id: "DBC004",
+        title: "Entity has multiple tenants",
+        messageFormat: "Type '{0}' must have at most one property marked with [DbTenant]",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor NullableTenant = new(
+        id: "DBC005",
+        title: "Tenant property must be non-nullable",
+        messageFormat: "Tenant property '{0}' on type '{1}' must be non-nullable",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor GenericEntity = new(
+        id: "DBC006",
+        title: "Generic entities are not supported",
+        messageFormat: "Type '{0}' must not be generic to generate contracts",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var patchModels = context.SyntaxProvider.ForAttributeWithMetadataName(
+            DbPatchableAttributeName,
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (attributeContext, _) => BuildModel(
+                attributeContext.SemanticModel.Compilation,
+                (INamedTypeSymbol)attributeContext.TargetSymbol,
+                isPatch: true));
+
+        context.RegisterSourceOutput(
+            patchModels,
+            static (sourceContext, model) => Emit(sourceContext, model));
+
+        var insertModels = context.SyntaxProvider.ForAttributeWithMetadataName(
+            DbInsertableAttributeName,
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (attributeContext, _) => BuildModel(
+                attributeContext.SemanticModel.Compilation,
+                (INamedTypeSymbol)attributeContext.TargetSymbol,
+                isPatch: false));
+
+        context.RegisterSourceOutput(
+            insertModels,
+            static (sourceContext, model) => Emit(sourceContext, model));
+    }
+
+    private static EntityModel? BuildModel(Compilation compilation, INamedTypeSymbol type, bool isPatch)
+    {
+        // A generator only emits into the compilation being built. Attribute
+        // discovery can also see attributed types from referenced assemblies;
+        // ignore those so contracts are generated once, next to their entity.
+        if (!type.Locations.Any(location => location.IsInSource))
+        {
+            return null;
+        }
+
+        var generatedTypeName = type.Name + (isPatch ? "Patch" : "Insert");
+        var hintName = SanitizeHintName(
+            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "_" + generatedTypeName);
+
+        var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
+        var properties = ImmutableArray.CreateBuilder<string>();
+
+        if (type.TypeParameters.Length > 0)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                GenericEntity,
+                type.Locations.FirstOrDefault() ?? Location.None,
+                type.Name));
+        }
+
+        var allProperties = GetAllProperties(type).ToArray();
+        var keyNames = GetKeyNames(type, allProperties);
+
+        if (keyNames.Count == 0)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                MissingKey,
+                type.Locations.FirstOrDefault() ?? Location.None,
+                type.Name));
+        }
+
+        var versionProperties = allProperties
+            .Where(property => HasAttribute(property, DbVersionAttributeName))
+            .ToArray();
+
+        if (versionProperties.Length > 1)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                MultipleVersions,
+                type.Locations.FirstOrDefault() ?? Location.None,
+                type.Name));
+        }
+
+        if (isPatch && versionProperties.Length == 0)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                MissingVersion,
+                type.Locations.FirstOrDefault() ?? Location.None,
+                type.Name));
+        }
+
+        var tenantProperties = allProperties
+            .Where(property => HasAttribute(property, DbTenantAttributeName))
+            .ToArray();
+
+        if (tenantProperties.Length > 1)
+        {
+            diagnostics.Add(Diagnostic.Create(
+                MultipleTenants,
+                type.Locations.FirstOrDefault() ?? Location.None,
+                type.Name));
+        }
+
+        foreach (var tenantProperty in tenantProperties)
+        {
+            if (!IsNullable(tenantProperty.Type))
+            {
+                continue;
+            }
+
+            diagnostics.Add(Diagnostic.Create(
+                NullableTenant,
+                tenantProperty.Locations.FirstOrDefault() ?? Location.None,
+                tenantProperty.Name,
+                type.Name));
+        }
+
+        var version = versionProperties.FirstOrDefault();
+        var tenant = tenantProperties.FirstOrDefault();
+
+        foreach (var property in allProperties)
+        {
+            if (!IsCandidateProperty(property))
+            {
+                continue;
+            }
+
+            var isKey = keyNames.Contains(property.Name);
+            var isVersion = SymbolEqualityComparer.Default.Equals(version, property);
+            var isTenant = SymbolEqualityComparer.Default.Equals(tenant, property);
+            var isCreatedAt = HasAttribute(property, DbCreatedAtAttributeName);
+            var isUpdatedAt = HasAttribute(property, DbUpdatedAtAttributeName);
+            var isDeletedAt = HasAttribute(property, DbDeletedAtAttributeName);
+
+            if (isKey)
+            {
+                var makeNullable = !isPatch && IsDatabaseGenerated(property, DatabaseGeneratedIdentity);
+                AddProperty(
+                    properties,
+                    property,
+                    FormatType(property.Type, compilation, makeNullable),
+                    required: !makeNullable,
+                    present: false);
+                continue;
+            }
+
+            if (isVersion)
+            {
+                if (!isPatch)
+                {
+                    continue;
+                }
+
+                AddProperty(
+                    properties,
+                    property,
+                    FormatType(property.Type, compilation, makeNullable: false),
+                    required: true,
+                    present: false);
+                continue;
+            }
+
+            if (isTenant)
+            {
+                AddProperty(
+                    properties,
+                    property,
+                    FormatType(property.Type, compilation, makeNullable: false),
+                    required: true,
+                    present: false);
+                continue;
+            }
+
+            if (isCreatedAt || isUpdatedAt)
+            {
+                if (isPatch)
+                {
+                    continue;
+                }
+
+                AddProperty(
+                    properties,
+                    property,
+                    FormatType(property.Type, compilation, makeNullable: true),
+                    required: false,
+                    present: false);
+                continue;
+            }
+
+            if (isDeletedAt)
+            {
+                if (isPatch)
+                {
+                    AddProperty(
+                        properties,
+                        property,
+                        "global::Common.Present<" + FormatType(property.Type, compilation, makeNullable: false) + ">",
+                        required: false,
+                        present: true);
+                }
+                else
+                {
+                    AddProperty(
+                        properties,
+                        property,
+                        FormatType(property.Type, compilation, makeNullable: true),
+                        required: false,
+                        present: false);
+                }
+
+                continue;
+            }
+
+            if (HasAttribute(property, NotMappedAttributeName)
+                || IsDatabaseGenerated(property, DatabaseGeneratedComputed)
+                || IsDatabaseGenerated(property, DatabaseGeneratedIdentity)
+                || IsNavigation(property))
+            {
+                continue;
+            }
+
+            if (isPatch)
+            {
+                AddProperty(
+                    properties,
+                    property,
+                    "global::Common.Present<" + FormatType(property.Type, compilation, makeNullable: false) + ">",
+                    required: false,
+                    present: true);
+            }
+            else
+            {
+                var required = IsRequiredForInsert(property);
+                AddProperty(
+                    properties,
+                    property,
+                    FormatType(property.Type, compilation, makeNullable: !required),
+                    required: required,
+                    present: false);
+            }
+        }
+
+        return new EntityModel(
+            type.ContainingNamespace.IsGlobalNamespace
+                ? null
+                : type.ContainingNamespace.ToDisplayString(),
+            generatedTypeName,
+            hintName,
+            properties.ToImmutable(),
+            diagnostics.ToImmutable());
+    }
+
+    private static void Emit(SourceProductionContext context, EntityModel? model)
+    {
+        if (model is null)
+        {
+            return;
+        }
+
+        if (model.Diagnostics.Length > 0)
+        {
+            foreach (var diagnostic in model.Diagnostics)
+            {
+                context.ReportDiagnostic(diagnostic);
+            }
+
+            if (model.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+            {
+                return;
+            }
+        }
+
+        var source = new StringBuilder();
+        source.AppendLine("// <auto-generated/>");
+        source.AppendLine("#nullable enable");
+        source.AppendLine();
+
+        if (model.Namespace is not null)
+        {
+            source.Append("namespace ").Append(model.Namespace).AppendLine(";");
+            source.AppendLine();
+        }
+
+        source.Append("public sealed partial record ").AppendLine(model.GeneratedTypeName);
+        source.AppendLine("{");
+
+        foreach (var property in model.Properties)
+        {
+            source.Append("    ").AppendLine(property);
+            source.AppendLine();
+        }
+
+        source.AppendLine("}");
+
+        context.AddSource(model.HintName, SourceText.From(source.ToString(), Encoding.UTF8));
+    }
+
+    private static IEnumerable<IPropertySymbol> GetAllProperties(INamedTypeSymbol type)
+    {
+        var hierarchy = new Stack<INamedTypeSymbol>();
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            hierarchy.Push(current);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        while (hierarchy.Count > 0)
+        {
+            foreach (var property in hierarchy.Pop().GetMembers().OfType<IPropertySymbol>())
+            {
+                if (seen.Add(property.Name))
+                {
+                    yield return property;
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> GetKeyNames(
+        INamedTypeSymbol type,
+        IEnumerable<IPropertySymbol> properties)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var property in properties)
+        {
+            if (HasAttribute(property, KeyAttributeName))
+            {
+                keys.Add(property.Name);
+            }
+        }
+
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            var primaryKey = current.GetAttributes()
+                .FirstOrDefault(attribute => IsAttribute(attribute, PrimaryKeyAttributeName));
+
+            if (primaryKey is null)
+            {
+                continue;
+            }
+
+            foreach (var argument in primaryKey.ConstructorArguments)
+            {
+                if (argument.Kind == TypedConstantKind.Array)
+                {
+                    foreach (var value in argument.Values)
+                    {
+                        if (value.Value is string name)
+                        {
+                            keys.Add(name);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (argument.Value is string scalarName)
+                {
+                    keys.Add(scalarName);
+                }
+            }
+        }
+
+        return keys;
+    }
+
+    private static bool IsCandidateProperty(IPropertySymbol property) =>
+        property.DeclaredAccessibility == Accessibility.Public
+        && !property.IsStatic
+        && !property.IsIndexer;
+
+    private static bool IsRequiredForInsert(IPropertySymbol property)
+    {
+        if (property.IsRequired)
+        {
+            return true;
+        }
+
+        if (HasAttribute(property, RequiredAttributeName))
+        {
+            return true;
+        }
+
+        if (property.Type.IsValueType)
+        {
+            return property.Type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T;
+        }
+
+        return property.Type.NullableAnnotation != NullableAnnotation.Annotated;
+    }
+
+    private static bool IsNullable(ITypeSymbol type) =>
+        type.NullableAnnotation == NullableAnnotation.Annotated
+        || (type.IsValueType
+            && type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
+
+    private static bool IsNavigation(IPropertySymbol property)
+    {
+        var type = property.Type;
+
+        if (type.SpecialType == SpecialType.System_String)
+        {
+            return false;
+        }
+
+        if (type.TypeKind == TypeKind.Array)
+        {
+            return true;
+        }
+
+        if (type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+        {
+            return true;
+        }
+
+        if (type.AllInterfaces.Any(
+            implemented => implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
+        {
+            return true;
+        }
+
+        return type is INamedTypeSymbol named
+            && named.TypeKind == TypeKind.Class
+            && named.SpecialType != SpecialType.System_String;
+    }
+
+    private static bool HasAttribute(IPropertySymbol property, string attributeName) =>
+        property.GetAttributes().Any(attribute => IsAttribute(attribute, attributeName));
+
+    private static bool IsAttribute(AttributeData attribute, string attributeName) =>
+        attribute.AttributeClass?.ToDisplayString() == attributeName;
+
+    private static bool IsDatabaseGenerated(IPropertySymbol property, int option)
+    {
+        foreach (var attribute in property.GetAttributes())
+        {
+            if (!IsAttribute(attribute, DatabaseGeneratedAttributeName)
+                || attribute.ConstructorArguments.Length == 0)
+            {
+                continue;
+            }
+
+            if (attribute.ConstructorArguments[0].Value is int value && value == option)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string FormatType(ITypeSymbol type, Compilation compilation, bool makeNullable)
+    {
+        if (makeNullable)
+        {
+            if (type.IsValueType
+                && type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T)
+            {
+                if (type is INamedTypeSymbol named)
+                {
+                    type = compilation.GetSpecialType(SpecialType.System_Nullable_T).Construct(named);
+                }
+                else
+                {
+                    type = type.WithNullableAnnotation(NullableAnnotation.Annotated);
+                }
+            }
+            else
+            {
+                type = type.WithNullableAnnotation(NullableAnnotation.Annotated);
+            }
+        }
+
+        return type.ToDisplayString(TypeFormat);
+    }
+
+    private static void AddProperty(
+        ImmutableArray<string>.Builder properties,
+        IPropertySymbol property,
+        string type,
+        bool required,
+        bool present)
+    {
+        var declaration = new StringBuilder();
+        declaration.Append("public ");
+
+        if (required)
+        {
+            declaration.Append("required ");
+        }
+
+        declaration.Append(type)
+            .Append(' ')
+            .Append(EscapeIdentifier(property.Name))
+            .Append(" { get; init; }");
+
+        if (present)
+        {
+            declaration.Append(" = new global::Common.Absent();");
+        }
+
+        properties.Add(declaration.ToString());
+    }
+
+    private static string EscapeIdentifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+
+    private static string SanitizeHintName(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+
+        foreach (var character in value)
+        {
+            builder.Append(char.IsLetterOrDigit(character) || character is '.' or '_'
+                ? character
+                : '_');
+        }
+
+        return builder.Append(".g.cs").ToString();
+    }
+
+    private sealed record EntityModel(
+        string? Namespace,
+        string GeneratedTypeName,
+        string HintName,
+        ImmutableArray<string> Properties,
+        ImmutableArray<Diagnostic> Diagnostics);
+}

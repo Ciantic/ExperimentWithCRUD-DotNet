@@ -1,3 +1,4 @@
+using Common.Attributes;
 using Microsoft.EntityFrameworkCore;
 
 namespace UserService.Models;
@@ -7,10 +8,12 @@ namespace UserService.Models;
 /// can have many users.
 /// </summary>
 [PrimaryKey(nameof(UserId), nameof(TenantId))]
+[DbInsertable]
 public sealed record Membership
 {
     public required Guid UserId { get; init; }
 
+    [DbTenant]
     public required TenantId TenantId { get; init; }
 
     public User? User { get; init; }

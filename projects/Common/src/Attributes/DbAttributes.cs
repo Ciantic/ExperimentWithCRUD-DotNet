@@ -1,0 +1,43 @@
+namespace Common.Attributes;
+
+/// <summary>Generates a <c>{Entity}Patch</c> contract for the annotated entity.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class DbPatchableAttribute : Attribute
+{
+}
+
+/// <summary>Generates a <c>{Entity}Insert</c> contract for the annotated entity.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class DbInsertableAttribute : Attribute
+{
+}
+
+/// <summary>Marks the optimistic concurrency version of an entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbVersionAttribute : Attribute
+{
+}
+
+/// <summary>Marks the tenant discriminator of an entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbTenantAttribute : Attribute
+{
+}
+
+/// <summary>Marks the creation timestamp of an entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbCreatedAtAttribute : Attribute
+{
+}
+
+/// <summary>Marks the last-update timestamp of an entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbUpdatedAtAttribute : Attribute
+{
+}
+
+/// <summary>Marks the soft-delete timestamp of an entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbDeletedAtAttribute : Attribute
+{
+}
