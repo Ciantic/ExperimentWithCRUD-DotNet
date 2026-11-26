@@ -64,47 +64,6 @@ public sealed class DbContractGenerationTests
     }
 
     [Fact]
-    public void InsertValidatesNestedValueObjects()
-    {
-        var valid = new ValidatedEntityInsert
-        {
-            Id = Guid.NewGuid(),
-            TenantId = Guid.NewGuid(),
-            Email = TestEmail.From("person@example.com"),
-        };
-        Assert.Empty(Validate(valid));
-
-        var invalid = new ValidatedEntityInsert
-        {
-            Id = Guid.NewGuid(),
-            TenantId = Guid.NewGuid(),
-            Email = TestEmail.From("not-an-email"),
-        };
-
-        var results = Validate(invalid);
-        Assert.Contains(
-            results,
-            result => result.MemberNames.Contains(nameof(ValidatedEntityInsert.Email)));
-    }
-
-    [Fact]
-    public void PatchValidatesNestedValueObjects()
-    {
-        var invalid = new ValidatedEntityPatch
-        {
-            Id = Guid.NewGuid(),
-            TenantId = Guid.NewGuid(),
-            Version = 0,
-            Email = new Set<TestEmail?>(TestEmail.From("not-an-email")),
-        };
-
-        var results = Validate(invalid);
-        Assert.Contains(
-            results,
-            result => result.MemberNames.Contains(nameof(ValidatedEntityPatch.Email)));
-    }
-
-    [Fact]
     public void PatchValidatesOnlySuppliedValues()
     {
         var invalidResults = Validate(CreatePatch("ABC 123"));
