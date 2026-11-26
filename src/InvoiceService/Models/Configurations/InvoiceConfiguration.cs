@@ -9,6 +9,8 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 {
     public void Configure(EntityTypeBuilder<Invoice> builder)
     {
+        builder.ToTable("Invoices");
+
         builder.Property(x => x.Id).HasDefaultValueSql("uuidv7()");
         builder.Property(x => x.NetAmount).HasDefaultValue(Money.Zero);
         builder.Property(x => x.TaxAmount).HasDefaultValue(Money.Zero);

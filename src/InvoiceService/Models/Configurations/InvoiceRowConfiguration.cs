@@ -8,6 +8,8 @@ internal sealed class InvoiceRowConfiguration : IEntityTypeConfiguration<Invoice
 {
     public void Configure(EntityTypeBuilder<InvoiceRow> builder)
     {
+        builder.ToTable("InvoiceRows");
+
         builder.Property(x => x.Id).HasDefaultValueSql("uuidv7()");
 
         builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");

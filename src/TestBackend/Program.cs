@@ -38,17 +38,16 @@ public static class Program
         var connectionString = builder.Configuration.GetConnectionString("Postgres")
             ?? "Host=localhost;Port=5432;Database=exampleinvoicing;Username=postgres;Password=postgres";
 
-        if (testDatabase is not null)
-        {
-            builder.Services.AddInvoiceService(testDatabase);
-        }
-        else
-        {
-            builder.Services.AddInvoiceService(connectionString);
-        }
+        builder.Services.AddInvoiceService();
 
         builder.Services.AddDbContext<UserDbContext>(options =>
             Configure(options, testDatabase, connectionString));
+
+        builder.Services.AddDbContext<AppDbContext>(options =>
+            Configure(options, testDatabase, connectionString));
+
+        // Generated controllers depend on the base type; point it at the app context.
+        builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
@@ -103,16 +102,16 @@ public static class Program
     private static async Task EnsureSchemaAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
-        var invoiceDb = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
+        var appDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         foreach (var script in GenerateSchemaScripts(scope.ServiceProvider))
         {
-            await invoiceDb.Database.ExecuteSqlRawAsync(script);
+            await appDb.Database.ExecuteSqlRawAsync(script);
         }
 
         // EF does not model triggers, so install the amount/total triggers after
         // the tables exist.
-        await invoiceDb.Database.ExecuteSqlRawAsync(InvoiceTriggers.CreateSql);
+        await appDb.Database.ExecuteSqlRawAsync(InvoiceTriggers.CreateSql);
     }
 
     private static async Task SeedMockDataAsync(IServiceProvider services)
@@ -120,7 +119,7 @@ public static class Program
         using var scope = services.CreateScope();
         await MockDataSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<UserDbContext>(),
-            scope.ServiceProvider.GetRequiredService<InvoiceDbContext>());
+            scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
     private static string SerializeMockData()
@@ -153,7 +152,7 @@ public static class Program
         var contexts = new DbContext[]
         {
             services.GetRequiredService<UserDbContext>(),
-            services.GetRequiredService<InvoiceDbContext>(),
+            services.GetRequiredService<AppDbContext>(),
         };
 
         return contexts

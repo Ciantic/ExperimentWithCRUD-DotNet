@@ -14,6 +14,9 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 {
     public void Configure(EntityTypeBuilder<Tenant> builder)
     {
+        // Explicit so every context maps the shared table to the same name,
+        // whether or not it exposes a Tenants DbSet.
+        builder.ToTable("Tenants");
     }
 }
 

@@ -17,7 +17,7 @@ src/
     Common.SourceGenerator.csproj
   Common.SourceGenerator.Tests/
   Common.Tests/
-  InvoiceService/             # invoicing domain + InvoiceDbContext
+  InvoiceService/             # invoicing domain + EF model shim (no DbContext)
     InvoiceService.csproj
   InvoiceService.Tests/
   MockData/                   # mock data seeding
@@ -53,16 +53,22 @@ dotnet pack -c Release
 
 `UserService` owns the `tenant` table and the `Tenant` model. Users belong to
 tenants through the `Membership` join entity (many-to-many), keyed by
-`(user_id, tenant_id)`. `InvoiceService` references `UserService` and maps the
-same `Tenant` type into its own `DbContext`. Both contexts apply the shared
+`(user_id, tenant_id)`. `InvoiceService` ships no `DbContext`: it exposes its
+model as `ModelBuilder`/`ModelConfigurationBuilder` extensions
+(`InvoiceModelExtensions.ApplyInvoiceServiceModel`), and the host composes them
+into its own context. `TestBackend` does this in `AppDbContext`; generated
+invoicing controllers depend on the base `DbContext`, which the host aliases to
+`AppDbContext` in DI. Both models apply the shared
 `UserService.Persistence.TenantConfiguration`, so the table mapping and the
-`TenantId` value converter are defined once. EF Core relationships cannot cross
-`DbContext` boundaries — each context has its own model and change tracker, so
-types are the link plus the database foreign key. When several contexts share a
-database, let migrations (or one owning context) create each table;
-`EnsureCreated` does not compose across contexts. EF Core does not model
-triggers, so `InvoiceService.Persistence.InvoiceTriggers.CreateSql` installs the
-amount/total triggers after the tables are created.
+`TenantId` value converter are defined once, and every configuration sets its
+table name explicitly so the schema does not depend on `DbSet` property names.
+EF Core relationships cannot cross `DbContext` boundaries — each context has its
+own model and change tracker, so types are the link plus the database foreign
+key. When several contexts share a database, let migrations (or one owning
+context) create each table; `EnsureCreated` does not compose across contexts.
+EF Core does not model triggers, so
+`InvoiceService.Persistence.InvoiceTriggers.CreateSql` installs the amount/total
+triggers after the tables are created.
 
 ## Running the backend
 
@@ -103,8 +109,8 @@ so tests are isolated even from database-wide APIs like EF Core's
 
 | Project | Description |
 | ------- | ----------- |
-| `InvoiceService` | Invoicing domain and application services. |
+| `InvoiceService` | Invoicing domain, EF model fragment, and generated controllers. |
 | `MockData` | Mock data seeding for the invoicing and user services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
-| `TestBackend` | Minimal API host that registers the service DbContexts. |
+| `TestBackend` | Minimal API host; `AppDbContext` composes the service model fragments. |
 | `UserService` | User and identity management (ASP.NET Core Identity). |

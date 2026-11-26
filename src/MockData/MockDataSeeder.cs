@@ -1,4 +1,5 @@
-using InvoiceService;
+using InvoiceService.Models;
+using Microsoft.EntityFrameworkCore;
 using UserService;
 
 namespace MockData;
@@ -6,9 +7,12 @@ namespace MockData;
 /// <summary>Inserts a small set of mock tenants, users, customers and invoices.</summary>
 public static class MockDataSeeder
 {
+    /// <param name="invoices">
+    /// Context that maps the invoicing model, for example the host's application context.
+    /// </param>
     public static async Task SeedAsync(
         UserDbContext users,
-        InvoiceDbContext invoices,
+        DbContext invoices,
         CancellationToken cancellationToken = default)
     {
         var data = MockDataFactory.Create();
@@ -19,9 +23,9 @@ public static class MockDataSeeder
 
         await users.SaveChangesAsync(cancellationToken);
 
-        invoices.Sellers.AddRange(data.Sellers);
-        invoices.Customers.AddRange(data.Customers);
-        invoices.Invoices.AddRange(data.Invoices);
+        invoices.Set<Seller>().AddRange(data.Sellers);
+        invoices.Set<Customer>().AddRange(data.Customers);
+        invoices.Set<Invoice>().AddRange(data.Invoices);
         await invoices.SaveChangesAsync(cancellationToken);
     }
 }

@@ -1,3 +1,4 @@
+using InvoiceService;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,21 +7,14 @@ namespace InvoiceService.Tests;
 
 public sealed class InvoiceServiceRegistrationTests
 {
-    private const string ConnectionString =
-        "Host=localhost;Database=test;Username=postgres;Password=postgres";
-
     [Fact]
-    public void AddInvoiceServiceRegistersTheNpgsqlContext()
+    public void AddInvoiceServiceDoesNotRegisterADbContext()
     {
         var services = new ServiceCollection();
 
-        services.AddInvoiceService(ConnectionString);
+        services.AddInvoiceService();
 
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
-
-        Assert.Equal("Npgsql.EntityFrameworkCore.PostgreSQL", dbContext.Database.ProviderName);
+        Assert.DoesNotContain(services, descriptor => typeof(DbContext).IsAssignableFrom(descriptor.ServiceType));
     }
 
     [Fact]
@@ -28,12 +22,12 @@ public sealed class InvoiceServiceRegistrationTests
     {
         var services = new ServiceCollection();
 
-        services.AddInvoiceService(ConnectionString);
+        services.AddInvoiceService();
 
         using var provider = services.BuildServiceProvider();
         var parts = provider.GetRequiredService<ApplicationPartManager>().ApplicationParts;
 
         Assert.Contains(parts, part =>
-            part is AssemblyPart assemblyPart && assemblyPart.Assembly == typeof(InvoiceDbContext).Assembly);
+            part is AssemblyPart assemblyPart && assemblyPart.Assembly == typeof(InvoiceModelExtensions).Assembly);
     }
 }
