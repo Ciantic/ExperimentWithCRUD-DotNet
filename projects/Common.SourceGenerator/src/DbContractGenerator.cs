@@ -352,6 +352,17 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             }
         }
 
+        if (!isPatch)
+        {
+            foreach (var property in GetInsertProperties(type))
+            {
+                if (IsValidatableValueObject(property.Type))
+                {
+                    AddValueObjectValidation(validations, property);
+                }
+            }
+        }
+
         return new EntityModel(
             type.ContainingNamespace.IsGlobalNamespace
                 ? null
@@ -861,6 +872,19 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             + "), new global::System.ComponentModel.DataAnnotations.ValidationAttribute[] { "
             + string.Join(", ", attributeCreations)
             + " })) { yield return result; }");
+    }
+
+    private static void AddValueObjectValidation(
+        ImmutableArray<string>.Builder validations,
+        IPropertySymbol property)
+    {
+        var name = EscapeIdentifier(property.Name);
+        validations.Add(
+            "        foreach (var result in global::Common.Validation.ValueObjectValidation.Validate("
+            + name
+            + ", nameof("
+            + name
+            + "))) { yield return result; }");
     }
 
     internal static string EscapeIdentifier(string name) =>

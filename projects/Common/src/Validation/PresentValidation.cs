@@ -26,20 +26,7 @@ public static class PresentValidation
         var results = new List<ValidationResult>();
         Validator.TryValidateValue(suppliedValue!, context, results, attributes);
 
-        if (suppliedValue is IValidatableObject validatableValue)
-        {
-            var nestedResults = new List<ValidationResult>();
-            Validator.TryValidateObject(
-                validatableValue,
-                new ValidationContext(validatableValue),
-                nestedResults,
-                validateAllProperties: true);
-
-            foreach (var result in nestedResults)
-            {
-                results.Add(new ValidationResult(result.ErrorMessage, [memberName]));
-            }
-        }
+        results.AddRange(ValueObjectValidation.Validate(suppliedValue, memberName));
 
         foreach (var result in results)
         {

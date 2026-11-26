@@ -34,7 +34,7 @@
 - Use `CompilerGeneratedFilesOutputPath` to override the output directory.
 - Normal builds do **not** refresh already-emitted `.g.cs` files, so they can be stale. Re-run with `EmitCompilerGeneratedFiles=true` before inspecting them.
 - Emitted files are under `obj/`, are gitignored, and are removed by `dotnet clean`.
-- All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
+- All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s and validates nested `IValidatableObject` value objects; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
 - `TestBackend` calls `builder.Services.AddValidation()`; .NET Minimal API validation then validates endpoint parameters, nested objects, and `IValidatableObject` implementations before handlers run. Use `DisableValidation()` only for deliberate exceptions.
 
 ## Commands
