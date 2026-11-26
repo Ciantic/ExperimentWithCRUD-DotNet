@@ -24,6 +24,9 @@ public sealed record Invoice
     [DbTenant]
     public required TenantId TenantId { get; init; }
 
+    [RegularExpression(
+        @"^[A-Za-z0-9]+$",
+        ErrorMessage = "Invoice number must be alphanumeric without spaces.")]
     public string? Number { get; init; }
 
     public CustomerId? CustomerId { get; init; }

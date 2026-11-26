@@ -26,7 +26,7 @@ public sealed record Customer
     public required string Name { get; init; }
 
     [Required]
-    public required string Email { get; init; }
+    public required EmailAddress Email { get; init; }
 
     [Required]
     public required string Address { get; init; }

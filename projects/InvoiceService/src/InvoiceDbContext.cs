@@ -41,6 +41,7 @@ public sealed class InvoiceDbContext(DbContextOptions<InvoiceDbContext> options)
             .HavePrecision(5, 4);
 
         configurationBuilder.Properties<LanguageCode>().HaveConversion<LanguageCodeConverter>();
+        configurationBuilder.Properties<EmailAddress>().HaveConversion<EmailAddressConverter>();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -95,6 +96,13 @@ internal sealed class TaxRateConverter : ValueConverter<TaxRate, decimal>
 internal sealed class LanguageCodeConverter : ValueConverter<LanguageCode, string>
 {
     public LanguageCodeConverter() : base(value => value.Value, value => new LanguageCode(value))
+    {
+    }
+}
+
+internal sealed class EmailAddressConverter : ValueConverter<EmailAddress, string>
+{
+    public EmailAddressConverter() : base(value => value.Value, value => new EmailAddress(value))
     {
     }
 }

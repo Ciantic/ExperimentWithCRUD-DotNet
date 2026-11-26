@@ -39,6 +39,22 @@ public sealed class JsonValueObjectTests
     }
 
     [Fact]
+    public void EmailAddressUsesCompactStringRepresentationAndRoundTrips()
+    {
+        var email = EmailAddress.From("  billing@customer.test  ");
+
+        var json = JsonSerializer.Serialize(email);
+
+        Assert.Equal("\"billing@customer.test\"", json);
+        Assert.Equal(email, JsonSerializer.Deserialize<EmailAddress>(json));
+        Assert.True(EmailAddress.IsValid("billing@customer.test"));
+        Assert.False(EmailAddress.IsValid("not-an-email"));
+
+        var invalid = JsonSerializer.Deserialize<EmailAddress>("\"not-an-email\"");
+        Assert.Equal("not-an-email", invalid.Value);
+    }
+
+    [Fact]
     public void InvoiceSerializesValueObjectsWithinAnEntity()
     {
         var invoice = new Invoice

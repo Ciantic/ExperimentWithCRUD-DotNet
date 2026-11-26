@@ -10,13 +10,28 @@
 - Sources live in `src/`; tests in `tests/` when present.
 
 ## Projects
-- `Common` — shared serialization infrastructure, including strongly typed ID JSON conversion.
+- `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, and validation helpers.
+- `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts.
 - `InvoiceService` — invoicing model + `InvoiceDbContext`; trigger SQL in `InvoiceTriggers`.
 - `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext`.
 - `MockData` — seeds both contexts (`MockDataSeeder`).
 - `TestBackend` — minimal API host registering both contexts.
 - `PgTestServer` — Podman-managed PostgreSQL shared by tests.
 - `InvoiceService.Tests`, `PgTestServer.Tests` — xUnit.
+
+## Source generators
+- Attributes live in `Common/src/Attributes`; generator code lives in `projects/Common.SourceGenerator/src`.
+- `InvoiceService` and `UserService` reference the generator as an analyzer.
+- `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
+- Generated files are normally kept in memory by the compiler.
+- To inspect generated source as files, build with:
+  `dotnet build projects/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
+- Default output is under the project's `obj/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`.
+- Use `CompilerGeneratedFilesOutputPath` to override the output directory.
+- Normal builds do **not** refresh already-emitted `.g.cs` files, so they can be stale. Re-run with `EmitCompilerGeneratedFiles=true` before inspecting them.
+- Emitted files are under `obj/`, are gitignored, and are removed by `dotnet clean`.
+- All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
+- `TestBackend` calls `builder.Services.AddValidation()`; .NET Minimal API validation then validates endpoint parameters, nested objects, and `IValidatableObject` implementations before handlers run. Use `DisableValidation()` only for deliberate exceptions.
 
 ## Commands
 - Build: `dotnet build ExampleInvoicingApp.slnx`
@@ -46,3 +61,4 @@
 - A valueless `--test-db` consumes the next argument; pass other switches first (`--urls=... --test-db`).
 - `--test-db` seeds only a fresh database; the seeder is not idempotent.
 - Don't commit `bin/`/`obj/`; coverage/test output is ignored.
+- Generated `.g.cs` files under `obj/` are stale unless the build used `EmitCompilerGeneratedFiles=true`; don't edit or rely on old copies.

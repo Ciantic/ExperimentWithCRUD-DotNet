@@ -44,6 +44,9 @@ public static class Program
         builder.Services.AddDbContext<UserDbContext>(options =>
             Configure(options, testDatabase, connectionString));
 
+        // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
+        builder.Services.AddValidation();
+
         var app = builder.Build();
 
         if (showSchema)

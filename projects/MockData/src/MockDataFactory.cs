@@ -68,7 +68,7 @@ public static class MockDataFactory
             Id = CustomerId.New(),
             TenantId = acme.Id,
             Name = "Customer Oy",
-            Email = "billing@customer.test",
+            Email = EmailAddress.From("billing@customer.test"),
             Address = "Customer Street 1, 00100 Helsinki",
             BusinessId = "FI87654321",
             EInvoiceAddress = "003787654321",

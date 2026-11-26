@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -28,6 +29,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
     private const string KeyAttributeName = "System.ComponentModel.DataAnnotations.KeyAttribute";
     private const string PrimaryKeyAttributeName = "Microsoft.EntityFrameworkCore.PrimaryKeyAttribute";
     private const string RequiredAttributeName = "System.ComponentModel.DataAnnotations.RequiredAttribute";
+    private const string ValidationAttributeName = "System.ComponentModel.DataAnnotations.ValidationAttribute";
+    private const string ValidatableObjectInterfaceName = "System.ComponentModel.DataAnnotations.IValidatableObject";
     private const string NotMappedAttributeName = "System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute";
     private const string DatabaseGeneratedAttributeName = "System.ComponentModel.DataAnnotations.Schema.DatabaseGeneratedAttribute";
 
@@ -130,6 +133,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
 
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
         var properties = ImmutableArray.CreateBuilder<string>();
+        var validations = ImmutableArray.CreateBuilder<string>();
 
         if (type.TypeParameters.Length > 0)
         {
@@ -213,6 +217,18 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             var isUpdatedAt = HasAttribute(property, DbUpdatedAtAttributeName);
             var isDeletedAt = HasAttribute(property, DbDeletedAtAttributeName);
 
+            var validationAttributes = GetValidationAttributes(property);
+            var insertAttributes = isPatch
+                ? null
+                : validationAttributes
+                    .Select(attribute => RenderAttributeUsage(attribute, compilation))
+                    .ToArray();
+            var validationCreations = isPatch
+                ? validationAttributes
+                    .Select(attribute => RenderAttributeCreation(attribute, compilation))
+                    .ToArray()
+                : Array.Empty<string>();
+
             if (isKey)
             {
                 var makeNullable = !isPatch && IsDatabaseGenerated(property, DatabaseGeneratedIdentity);
@@ -221,7 +237,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     property,
                     FormatType(property.Type, compilation, makeNullable),
                     required: !makeNullable,
-                    present: false);
+                    present: false,
+                    attributes: insertAttributes);
                 continue;
             }
 
@@ -248,7 +265,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     property,
                     FormatType(property.Type, compilation, makeNullable: false),
                     required: true,
-                    present: false);
+                    present: false,
+                    attributes: insertAttributes);
                 continue;
             }
 
@@ -264,7 +282,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     property,
                     FormatType(property.Type, compilation, makeNullable: true),
                     required: false,
-                    present: false);
+                    present: false,
+                    attributes: insertAttributes);
                 continue;
             }
 
@@ -278,6 +297,11 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                         "global::Common.Present<" + FormatType(property.Type, compilation, makeNullable: false) + ">",
                         required: false,
                         present: true);
+                    AddValidation(
+                        validations,
+                        property,
+                        validationCreations,
+                        IsValidatableValueObject(property.Type));
                 }
                 else
                 {
@@ -286,7 +310,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                         property,
                         FormatType(property.Type, compilation, makeNullable: true),
                         required: false,
-                        present: false);
+                        present: false,
+                        attributes: insertAttributes);
                 }
 
                 continue;
@@ -308,6 +333,11 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     "global::Common.Present<" + FormatType(property.Type, compilation, makeNullable: false) + ">",
                     required: false,
                     present: true);
+                AddValidation(
+                    validations,
+                    property,
+                    validationCreations,
+                    IsValidatableValueObject(property.Type));
             }
             else
             {
@@ -317,7 +347,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     property,
                     FormatType(property.Type, compilation, makeNullable: !required),
                     required: required,
-                    present: false);
+                    present: false,
+                    attributes: insertAttributes);
             }
         }
 
@@ -328,6 +359,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             generatedTypeName,
             hintName,
             properties.ToImmutable(),
+            validations.ToImmutable(),
             diagnostics.ToImmutable());
     }
 
@@ -362,15 +394,34 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             source.AppendLine();
         }
 
-        source.Append("public sealed partial record ").AppendLine(model.GeneratedTypeName);
+        source.Append("public sealed partial record ")
+            .Append(model.GeneratedTypeName)
+            .AppendLine(" : global::System.ComponentModel.DataAnnotations.IValidatableObject");
         source.AppendLine("{");
 
         foreach (var property in model.Properties)
         {
-            source.Append("    ").AppendLine(property);
+            source.AppendLine(property);
             source.AppendLine();
         }
 
+        source.AppendLine("    public global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> Validate(");
+        source.AppendLine("        global::System.ComponentModel.DataAnnotations.ValidationContext validationContext)");
+        source.AppendLine("    {");
+
+        if (model.Validations.Length == 0)
+        {
+            source.AppendLine("        yield break;");
+        }
+        else
+        {
+            foreach (var validation in model.Validations)
+            {
+                source.AppendLine(validation);
+            }
+        }
+
+        source.AppendLine("    }");
         source.AppendLine("}");
 
         context.AddSource(model.HintName, SourceText.From(source.ToString(), Encoding.UTF8));
@@ -532,6 +583,153 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         return false;
     }
 
+    private static ImmutableArray<AttributeData> GetValidationAttributes(IPropertySymbol property) =>
+        property.GetAttributes()
+            .Where(IsValidationAttribute)
+            .ToImmutableArray();
+
+    private static bool IsValidationAttribute(AttributeData attribute)
+    {
+        for (var type = attribute.AttributeClass; type is not null; type = type.BaseType)
+        {
+            if (type.ToDisplayString() == ValidationAttributeName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsValidatableValueObject(ITypeSymbol type)
+    {
+        if (type is INamedTypeSymbol named
+            && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            && named.TypeArguments.Length == 1)
+        {
+            type = named.TypeArguments[0];
+        }
+
+        return type.ToDisplayString() == ValidatableObjectInterfaceName
+            || type.AllInterfaces.Any(
+                implemented => implemented.ToDisplayString() == ValidatableObjectInterfaceName);
+    }
+
+    private static string RenderAttributeUsage(AttributeData attribute, Compilation compilation)
+    {
+        var arguments = new List<string>();
+
+        foreach (var argument in attribute.ConstructorArguments)
+        {
+            arguments.Add(RenderTypedConstant(argument, compilation));
+        }
+
+        foreach (var namedArgument in attribute.NamedArguments)
+        {
+            arguments.Add(
+                EscapeIdentifier(namedArgument.Key)
+                + " = "
+                + RenderTypedConstant(namedArgument.Value, compilation));
+        }
+
+        return "["
+            + attribute.AttributeClass!.ToDisplayString(TypeFormat)
+            + "("
+            + string.Join(", ", arguments)
+            + ")]";
+    }
+
+    private static string RenderAttributeCreation(AttributeData attribute, Compilation compilation)
+    {
+        var constructorArguments = new List<string>();
+
+        foreach (var argument in attribute.ConstructorArguments)
+        {
+            constructorArguments.Add(RenderTypedConstant(argument, compilation));
+        }
+
+        var creation = "new "
+            + attribute.AttributeClass!.ToDisplayString(TypeFormat)
+            + "("
+            + string.Join(", ", constructorArguments)
+            + ")";
+
+        if (attribute.NamedArguments.Length == 0)
+        {
+            return creation;
+        }
+
+        var namedArguments = attribute.NamedArguments
+            .Select(namedArgument =>
+                EscapeIdentifier(namedArgument.Key)
+                + " = "
+                + RenderTypedConstant(namedArgument.Value, compilation));
+
+        return creation + " { " + string.Join(", ", namedArguments) + " }";
+    }
+
+    private static string RenderTypedConstant(TypedConstant constant, Compilation compilation)
+    {
+        if (constant.IsNull)
+        {
+            return "null";
+        }
+
+        switch (constant.Kind)
+        {
+            case TypedConstantKind.Array:
+                var elementType = constant.Type is IArrayTypeSymbol arrayType
+                    ? FormatType(arrayType.ElementType, compilation, makeNullable: false)
+                    : "object";
+                var elements = constant.Values
+                    .Select(value => RenderTypedConstant(value, compilation));
+
+                return "new "
+                    + elementType
+                    + "[] { "
+                    + string.Join(", ", elements)
+                    + " }";
+
+            case TypedConstantKind.Type:
+                return constant.Value is ITypeSymbol type
+                    ? "typeof(" + FormatType(type, compilation, makeNullable: false) + ")"
+                    : "typeof(object)";
+
+            case TypedConstantKind.Enum:
+                return RenderEnumConstant(constant, compilation);
+
+            case TypedConstantKind.Primitive:
+                return SymbolDisplay.FormatPrimitive(
+                    constant.Value!,
+                    quoteStrings: true,
+                    useHexadecimalNumbers: false) ?? "null";
+
+            default:
+                return "null";
+        }
+    }
+
+    private static string RenderEnumConstant(TypedConstant constant, Compilation compilation)
+    {
+        if (constant.Type is not INamedTypeSymbol enumType)
+        {
+            return "null";
+        }
+
+        foreach (var field in enumType.GetMembers().OfType<IFieldSymbol>())
+        {
+            if (field.HasConstantValue && Equals(field.ConstantValue, constant.Value))
+            {
+                return FormatType(enumType, compilation, makeNullable: false)
+                    + "."
+                    + EscapeIdentifier(field.Name);
+            }
+        }
+
+        var numericValue = Convert.ToString(constant.Value, CultureInfo.InvariantCulture) ?? "0";
+        return "(" + FormatType(enumType, compilation, makeNullable: false) + ")" + numericValue;
+    }
+
     private static string FormatType(ITypeSymbol type, Compilation compilation, bool makeNullable)
     {
         if (makeNullable)
@@ -562,10 +760,20 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         IPropertySymbol property,
         string type,
         bool required,
-        bool present)
+        bool present,
+        IEnumerable<string>? attributes = null)
     {
         var declaration = new StringBuilder();
-        declaration.Append("public ");
+
+        if (attributes is not null)
+        {
+            foreach (var attribute in attributes)
+            {
+                declaration.Append("    ").AppendLine(attribute);
+            }
+        }
+
+        declaration.Append("    public ");
 
         if (required)
         {
@@ -583,6 +791,28 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         }
 
         properties.Add(declaration.ToString());
+    }
+
+    private static void AddValidation(
+        ImmutableArray<string>.Builder validations,
+        IPropertySymbol property,
+        string[] attributeCreations,
+        bool validateValueObject)
+    {
+        if (attributeCreations.Length == 0 && !validateValueObject)
+        {
+            return;
+        }
+
+        var name = EscapeIdentifier(property.Name);
+        validations.Add(
+            "        foreach (var result in global::Common.Validation.PresentValidation.Validate("
+            + name
+            + ", nameof("
+            + name
+            + "), new global::System.ComponentModel.DataAnnotations.ValidationAttribute[] { "
+            + string.Join(", ", attributeCreations)
+            + " })) { yield return result; }");
     }
 
     private static string EscapeIdentifier(string name) =>
@@ -607,5 +837,6 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         string GeneratedTypeName,
         string HintName,
         ImmutableArray<string> Properties,
+        ImmutableArray<string> Validations,
         ImmutableArray<Diagnostic> Diagnostics);
 }
