@@ -1,0 +1,124 @@
+using Common.Attributes;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Runtime.InteropServices;
+
+namespace Common.SourceGenerator.Tests;
+
+public sealed class GeneratorOutputTests
+{
+    private const string Source = """
+        #nullable enable
+        using Common.Attributes;
+        using System;
+        using System.ComponentModel.DataAnnotations;
+
+        namespace Sample;
+
+        [DbPatchable]
+        [PatchableEndpoint(typeof(SampleDbContext), "api/samples")]
+        public sealed record Sample
+        {
+            [Key]
+            public required Guid Id { get; init; }
+
+            [DbTenant]
+            public required Guid TenantId { get; init; }
+
+            [DbVersion]
+            public long Version { get; init; }
+
+            [DbCreatedAt]
+            public required DateTimeOffset CreatedAt { get; init; }
+
+            [DbUpdatedAt]
+            public required DateTimeOffset UpdatedAt { get; init; }
+
+            public string? Name { get; init; }
+        }
+
+        public sealed class SampleDbContext
+        {
+        }
+        """;
+
+    [Fact]
+    public void GeneratesPatchControllerWithConditionalSetters()
+    {
+        var result = RunGenerators();
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed class SamplePatchController", generated, StringComparison.Ordinal);
+        Assert.Contains("[Route(\"api/samples\")]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "SetIfPresent(setters, invoice => invoice.Name, patch.Name);",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains("ExecuteUpdateAsync", generated, StringComparison.Ordinal);
+        Assert.Contains("invoice.Version + 1", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SetIfPresent(setters, invoice => invoice.CreatedAt",
+            generated,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SetIfPresent(setters, invoice => invoice.UpdatedAt",
+            generated,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GeneratesPatchContractForTheSameEntity()
+    {
+        var result = RunGenerators();
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed partial record SamplePatch", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "public global::Common.Present<string?> Name",
+            generated,
+            StringComparison.Ordinal);
+    }
+
+    private static GeneratorDriverRunResult RunGenerators()
+    {
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+        var syntaxTree = CSharpSyntaxTree.ParseText(Source, parseOptions);
+
+        var references = new[]
+        {
+            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(Attribute).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(Enumerable).Assembly.Location),
+            MetadataReference.CreateFromFile(
+                Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "System.Runtime.dll")),
+            MetadataReference.CreateFromFile(typeof(DbPatchableAttribute).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(KeyAttribute).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(DatabaseGeneratedAttribute).Assembly.Location),
+        };
+
+        var compilation = CSharpCompilation.Create(
+            "GeneratorOutputTest",
+            [syntaxTree],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var driver = CSharpGeneratorDriver.Create(
+            [
+                new DbContractGenerator().AsSourceGenerator(),
+                new PatchEndpointGenerator().AsSourceGenerator(),
+            ],
+            parseOptions: parseOptions);
+
+        driver = (CSharpGeneratorDriver)driver.RunGenerators(compilation);
+
+        return driver.GetRunResult();
+    }
+}

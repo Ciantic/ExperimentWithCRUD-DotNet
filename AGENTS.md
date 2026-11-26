@@ -17,6 +17,7 @@
 - `MockData` — seeds both contexts (`MockDataSeeder`).
 - `TestBackend` — minimal API host registering both contexts.
 - `PgTestServer` — Podman-managed PostgreSQL shared by tests.
+- `Common.SourceGenerator.Tests` — xUnit; generator output tests plus self-contained test models/`TestDbContext` for generated controller tests.
 - `InvoiceService.Tests`, `PgTestServer.Tests` — xUnit.
 
 ## Source generators
@@ -24,6 +25,7 @@
 - `InvoiceService` and `UserService` reference the generator as an analyzer.
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
 - `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
+- `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
 - Generated files are normally kept in memory by the compiler.
 - To inspect generated source as files, build with:
   `dotnet build projects/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`

@@ -2,6 +2,7 @@
   <Folder Name="/projects/Common/">
     <Project Path="projects/Common/Common.csproj" />
     <Project Path="projects/Common.SourceGenerator/Common.SourceGenerator.csproj" />
+    <Project Path="projects/Common.SourceGenerator/tests/Common.SourceGenerator.Tests.csproj" />
     <Project Path="projects/Common/tests/Common.Tests.csproj" />
   </Folder>
   <Folder Name="/projects/InvoiceService/">
