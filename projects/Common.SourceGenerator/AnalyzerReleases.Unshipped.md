@@ -15,3 +15,9 @@ DBE004 | Common.SourceGenerator | Error | Patch endpoint requires a single key
 DBE005 | Common.SourceGenerator | Error | Patch endpoint requires a tenant
 DBE006 | Common.SourceGenerator | Error | Patch endpoint requires a version
 DBE007 | Common.SourceGenerator | Error | Patch endpoint does not support generic entities
+DBI001 | Common.SourceGenerator | Error | Insert endpoint requires an insertable entity
+DBI002 | Common.SourceGenerator | Error | Insert endpoint requires a DbContext
+DBI003 | Common.SourceGenerator | Error | Insert endpoint requires a route
+DBI004 | Common.SourceGenerator | Error | Insert endpoint requires a single key
+DBI005 | Common.SourceGenerator | Error | Insert endpoint requires a tenant
+DBI006 | Common.SourceGenerator | Error | Insert endpoint does not support generic entities

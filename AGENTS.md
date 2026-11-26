@@ -25,6 +25,7 @@
 - `InvoiceService` and `UserService` reference the generator as an analyzer.
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
 - `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
+- `[InsertableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
 - `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
 - Generated files are normally kept in memory by the compiler.
 - To inspect generated source as files, build with:

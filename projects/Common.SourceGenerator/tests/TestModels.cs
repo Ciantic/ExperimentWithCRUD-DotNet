@@ -7,6 +7,7 @@ namespace Common.SourceGenerator.Tests;
 [DbPatchable]
 [DbInsertable]
 [PatchableEndpoint(typeof(TestDbContext), "api/test-entities")]
+[InsertableEndpoint(typeof(TestDbContext), "api/test-entities")]
 public sealed record TestEntity
 {
     [Key]

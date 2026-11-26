@@ -503,6 +503,54 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         && !property.IsStatic
         && !property.IsIndexer;
 
+    /// <summary>
+    /// Returns the entity properties that appear on the generated insert contract.
+    /// Keep this in sync with the insert branch of <see cref="BuildModel"/>.
+    /// </summary>
+    internal static IEnumerable<IPropertySymbol> GetInsertProperties(INamedTypeSymbol type)
+    {
+        var allProperties = GetAllProperties(type).ToArray();
+        var keyNames = GetKeyNames(type, allProperties);
+
+        foreach (var property in allProperties)
+        {
+            if (!IsCandidateProperty(property))
+            {
+                continue;
+            }
+
+            if (keyNames.Contains(property.Name))
+            {
+                yield return property;
+                continue;
+            }
+
+            if (HasAttribute(property, DbVersionAttributeName))
+            {
+                continue;
+            }
+
+            if (HasAttribute(property, DbTenantAttributeName)
+                || HasAttribute(property, DbCreatedAtAttributeName)
+                || HasAttribute(property, DbUpdatedAtAttributeName)
+                || HasAttribute(property, DbDeletedAtAttributeName))
+            {
+                yield return property;
+                continue;
+            }
+
+            if (HasAttribute(property, NotMappedAttributeName)
+                || IsDatabaseGenerated(property, DatabaseGeneratedComputed)
+                || IsDatabaseGenerated(property, DatabaseGeneratedIdentity)
+                || IsNavigation(property))
+            {
+                continue;
+            }
+
+            yield return property;
+        }
+    }
+
     private static bool IsRequiredForInsert(IPropertySymbol property)
     {
         if (property.IsRequired)
@@ -523,7 +571,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         return property.Type.NullableAnnotation != NullableAnnotation.Annotated;
     }
 
-    private static bool IsNullable(ITypeSymbol type) =>
+    internal static bool IsNullable(ITypeSymbol type) =>
         type.NullableAnnotation == NullableAnnotation.Annotated
         || (type.IsValueType
             && type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);

@@ -18,7 +18,9 @@ public sealed class GeneratorOutputTests
         namespace Sample;
 
         [DbPatchable]
+        [DbInsertable]
         [PatchableEndpoint(typeof(SampleDbContext), "api/samples")]
+        [InsertableEndpoint(typeof(SampleDbContext), "api/samples")]
         public sealed record Sample
         {
             [Key]
@@ -72,6 +74,36 @@ public sealed class GeneratorOutputTests
     }
 
     [Fact]
+    public void GeneratesInsertControllerThatMapsAndSavesContracts()
+    {
+        var result = RunGenerators();
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed class SampleInsertController", generated, StringComparison.Ordinal);
+        Assert.Contains("[HttpPost]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "dbContext.Set<global::Sample.Sample>().AddRange(entities);",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "await dbContext.SaveChangesAsync(cancellationToken);",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "CreatedAt = insert.CreatedAt ?? global::System.DateTimeOffset.UtcNow,",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "UpdatedAt = insert.UpdatedAt ?? global::System.DateTimeOffset.UtcNow,",
+            generated,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Version = insert.Version", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GeneratesPatchContractForTheSameEntity()
     {
         var result = RunGenerators();
@@ -83,6 +115,22 @@ public sealed class GeneratorOutputTests
         Assert.Contains("public sealed partial record SamplePatch", generated, StringComparison.Ordinal);
         Assert.Contains(
             "public global::Common.Present<string?> Name",
+            generated,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GeneratesInsertContractForTheSameEntity()
+    {
+        var result = RunGenerators();
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed partial record SampleInsert", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "public global::System.DateTimeOffset? CreatedAt",
             generated,
             StringComparison.Ordinal);
     }
@@ -114,6 +162,7 @@ public sealed class GeneratorOutputTests
             [
                 new DbContractGenerator().AsSourceGenerator(),
                 new PatchEndpointGenerator().AsSourceGenerator(),
+                new InsertEndpointGenerator().AsSourceGenerator(),
             ],
             parseOptions: parseOptions);
 
