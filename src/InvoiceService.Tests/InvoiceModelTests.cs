@@ -1,5 +1,7 @@
+using Common.Persistence;
 using InvoiceService.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using PgTestServer;
 using System.Diagnostics.CodeAnalysis;
 using UserService.Models;
@@ -53,21 +55,33 @@ public sealed class InvoiceModelTests
             .Options);
 
     [Fact]
-    public async Task EnsureCreatedCreatesTheModel()
+    public async Task SchemaCreationCreatesTheModelAndTriggers()
     {
         var server = await PgtestServer.StartAsync();
         await using var dataSource = await server.DatabaseAsync();
 
-        var options = new DbContextOptionsBuilder<TestInvoiceDbContext>()
-            .UseNpgsql(dataSource, npgsql => npgsql.SetPostgresVersion(18, 0))
-            .Options;
+        var services = new ServiceCollection();
+        services.AddInvoiceService();
+        services.AddDbContext<TestInvoiceDbContext>(options =>
+            options.UseNpgsql(dataSource, npgsql => npgsql.SetPostgresVersion(18, 0)));
 
-        await using var db = new TestInvoiceDbContext(options);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
 
-        Assert.True(await db.Database.EnsureCreatedAsync());
+        var db = scope.ServiceProvider.GetRequiredService<TestInvoiceDbContext>();
+        var schema = scope.ServiceProvider.GetRequiredService<SchemaCreationService>();
+
+        Assert.True(await schema.EnsureCreatedAsync(db.Database));
 
         await using var command = dataSource.CreateCommand(
             "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'Customers')");
         Assert.True((bool?)await command.ExecuteScalarAsync());
+
+        await using var triggerCommand = dataSource.CreateCommand(
+            """
+            SELECT count(*)::int FROM pg_trigger
+            WHERE tgname IN ('invoice_totals', 'invoice_row_amounts', 'invoice_row_totals')
+            """);
+        Assert.Equal(3, (int)(await triggerCommand.ExecuteScalarAsync())!);
     }
 }

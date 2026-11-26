@@ -10,9 +10,9 @@
 - Test projects are separate folders named `<Name>.Tests` (`src/Common.Tests/`, `src/InvoiceService.Tests/`, ...); no project has nested `src/` or `tests/` directories.
 
 ## Projects
-- `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, and validation helpers.
+- `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, validation helpers, and `Persistence.SchemaCreationService` for SQL the EF model cannot express.
 - `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts.
-- `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`. Ships no `DbContext`.
+- `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`, registered as an `ISchemaScript` by `AddInvoiceService`. Ships no `DbContext`.
 - `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext` (unsealed, with a protected `DbContextOptions` constructor for derived hosts).
 - `MockData` — seeds the user context and the invoicing model (`MockDataSeeder`).
 - `TestBackend` — minimal API host; `AppDbContext : UserDbContext, IInvoiceDbContext` maps the whole database.
@@ -52,13 +52,14 @@
 - A derived host context must pass its own options through a protected `DbContextOptions` constructor: `DbContextOptions<TContext>` is not interchangeable between context types. `UserDbContext` therefore has one.
 - `UserService` cannot be interface-only like `InvoiceService`: `IdentityDbContext` must be derived from, so it stays a concrete context.
 - `IInvoiceDbContext` declares the invoicing `DbSet` properties plus `Set<T>()`, `Database` and `SaveChangesAsync`, so a host context must declare the sets to compile; it also needs the model shim, which the compiler cannot enforce.
+- Schema objects EF Core does not model (trigger functions, triggers, views) are contributed with `services.AddSchemaCreation().AddScript(sql)` and installed by `Common.Persistence.SchemaCreationService`; `AddInvoiceService` already contributes the invoice triggers. The host calls `SchemaCreationService.EnsureCreatedAsync(appDb.Database)` after building the provider (`TestBackend` does this). Scripts run after the tables exist, ordered by `ISchemaScript.Order` and then registration order, and must be idempotent (`create or replace`) because they run on every call.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
 - Keep `TestBackend` as `Program`/`Main` (no top-level statements) and use `[LoggerMessage]` logging (CA1848 is an error).
 
 ## Testing notes
 - `PgtestServer.DatabaseAsync()` creates a fresh database per call; Podman must be installed (image pulled on first use).
 - `AppDbContext` derives from `UserDbContext` and adds the invoicing model, so one context maps the whole database and `EnsureCreated` creates all tables. `EnsureCreated` is database-wide and does not compose across separate contexts, so keep it that way if more services are added.
-- EF does not model triggers; `InvoiceTriggers.CreateSql` must run after table creation.
+- EF does not model triggers; `AddInvoiceService` registers `InvoiceTriggers.CreateSql` as an `ISchemaScript`, and `SchemaCreationService.EnsureCreatedAsync` runs the scripts after `EnsureCreated` creates the tables.
 - Test containers clean up on process exit; stale state is pruned on the next run.
 
 ## Gotchas

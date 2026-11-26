@@ -2,10 +2,12 @@ namespace InvoiceService.Persistence;
 
 /// <summary>
 /// Trigger functions from the <c>invoice</c> schema. EF Core does not model
-/// triggers, so they must be installed after the tables are created. Amounts,
-/// totals, timestamps and <c>version</c> are maintained by these triggers.
+/// triggers, so <c>AddInvoiceService</c> registers this SQL as a
+/// <c>Common.Persistence.ISchemaScript</c> and the host runs it through
+/// <c>SchemaCreationService</c> after the tables are created. Amounts, totals,
+/// timestamps and <c>version</c> are maintained by these triggers.
 /// </summary>
-public static class InvoiceTriggers
+internal static class InvoiceTriggers
 {
     public const string CreateSql = """
         create or replace function invoice_row_amounts() returns trigger language plpgsql as $$

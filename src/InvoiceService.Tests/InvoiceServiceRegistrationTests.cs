@@ -1,3 +1,4 @@
+using Common.Persistence;
 using InvoiceService;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.EntityFrameworkCore;
@@ -29,5 +30,18 @@ public sealed class InvoiceServiceRegistrationTests
 
         Assert.Contains(parts, part =>
             part is AssemblyPart assemblyPart && assemblyPart.Assembly == typeof(IInvoiceDbContext).Assembly);
+    }
+
+    [Fact]
+    public void AddInvoiceServiceRegistersTheInvoiceTriggersAsASchemaScript()
+    {
+        var services = new ServiceCollection();
+
+        services.AddInvoiceService();
+
+        using var provider = services.BuildServiceProvider();
+        var script = Assert.Single(provider.GetRequiredService<SchemaCreationService>().Scripts);
+
+        Assert.Contains("invoice_row_amounts", script.Sql, StringComparison.Ordinal);
     }
 }

@@ -1,5 +1,6 @@
 using Common.Serialization;
 using InvoiceService;
+using InvoiceService.Persistence;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -10,10 +11,16 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public static class InvoiceServiceCollectionExtensions
 {
-    /// <summary>Adds the invoicing services and generated controllers.</summary>
+    /// <summary>
+    /// Adds the invoicing services, generated controllers, and the trigger SQL
+    /// that EF Core cannot model.
+    /// </summary>
     public static IServiceCollection AddInvoiceService(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        // Runs through SchemaCreationService after EnsureCreated creates the tables.
+        services.AddSchemaCreation().AddScript(InvoiceTriggers.CreateSql);
 
         services
             .AddControllers()

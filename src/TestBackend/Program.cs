@@ -1,6 +1,6 @@
+using Common.Persistence;
 using Common.Serialization;
 using InvoiceService;
-using InvoiceService.Persistence;
 using Microsoft.EntityFrameworkCore;
 using MockData;
 using Npgsql;
@@ -38,6 +38,10 @@ public static class Program
         var connectionString = builder.Configuration.GetConnectionString("Postgres")
             ?? "Host=localhost;Port=5432;Database=exampleinvoicing;Username=postgres;Password=postgres";
 
+        // Collects the SQL that EF Core cannot model; AddInvoiceService and other
+        // services contribute their scripts to it.
+        builder.Services.AddSchemaCreation();
+
         builder.Services.AddInvoiceService();
 
         builder.Services.AddDbContext<AppDbContext>(options =>
@@ -55,11 +59,10 @@ public static class Program
         if (showSchema)
         {
             using var scope = app.Services.CreateScope();
-            var script = scope.ServiceProvider.GetRequiredService<AppDbContext>()
-                .Database.GenerateCreateScript();
+            var appDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var schema = scope.ServiceProvider.GetRequiredService<SchemaCreationService>();
 
-            await Console.Out.WriteLineAsync(
-                string.Join(Environment.NewLine, script, InvoiceTriggers.CreateSql));
+            await Console.Out.WriteLineAsync(schema.GenerateCreateScript(appDb.Database));
             return;
         }
 
@@ -103,13 +106,11 @@ public static class Program
     {
         using var scope = services.CreateScope();
         var appDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var schema = scope.ServiceProvider.GetRequiredService<SchemaCreationService>();
 
         // AppDbContext maps every table, so EnsureCreated covers the whole database.
-        await appDb.Database.EnsureCreatedAsync();
-
-        // EF does not model triggers, so install the amount/total triggers after
-        // the tables exist.
-        await appDb.Database.ExecuteSqlRawAsync(InvoiceTriggers.CreateSql);
+        // SchemaCreationService then installs the trigger SQL the model cannot express.
+        await schema.EnsureCreatedAsync(appDb.Database);
     }
 
     private static async Task SeedMockDataAsync(IServiceProvider services)

@@ -79,8 +79,9 @@ configuration sets its table name explicitly so the schema does not depend on
 `EnsureCreated` produces the whole schema; should the app ever split contexts
 again, `EnsureCreated` would not compose and the DDL would have to be applied
 per context. EF Core does not model triggers, so
-`InvoiceService.Persistence.InvoiceTriggers.CreateSql` installs the amount/total
-triggers after the tables are created.
+`InvoiceService.Persistence.InvoiceTriggers.CreateSql` is registered as a
+`Common.Persistence.ISchemaScript` by `AddInvoiceService`, and the host runs it
+through `SchemaCreationService` after the tables are created.
 
 ## Running the backend
 
@@ -99,8 +100,8 @@ Put `--test-db` last when combining it with other switches (a valueless
 `--switch` consumes the following argument).
 
 Passing `--show-schema` prints the DDL generated from the app model plus the
-invoice trigger SQL to standard output, then exits without connecting to
-PostgreSQL or starting the web host.
+registered schema scripts (the invoice triggers) to standard output, then exits
+without connecting to PostgreSQL or starting the web host.
 
 Passing `--mock-json` prints the mock tenants, users, memberships, sellers,
 customers, and invoices as indented JSON. It exits without starting the web
