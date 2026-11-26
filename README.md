@@ -8,6 +8,7 @@ Invoicing application built as a set of .NET packages.
 ExampleInvoicingApp.slnx      Solution
 global.json                   Pinned SDK version
 Directory.Build.props         Shared compiler, analysis and packaging settings
+Directory.Build.targets        Shared targets (emits source-generated files under obj/)
 Directory.Packages.props      Central Package Management (single source for NuGet versions)
 src/
   Common/                     # shared serialization infrastructure
@@ -31,6 +32,7 @@ src/
     UserService.csproj
 bin/<Project>/                # build output (gitignored)
 obj/<Project>/                # intermediate output (gitignored)
+  <Configuration>/<TFM>/generated/   # source-generated code, kept for inspection
 ```
 
 Every project folder holds its `.csproj` and sources at the root; there are no

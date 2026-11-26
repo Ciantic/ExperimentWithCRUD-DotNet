@@ -1,0 +1,17 @@
+<Project>
+
+  <!--
+    Write source-generated code to obj/<Project>/<Configuration>/<TFM>/generated so
+    it can be inspected and navigated. This lives in Directory.Build.targets
+    rather than Directory.Build.props because $(TargetFramework) is only known
+    after the project file has been evaluated.
+
+    The path is outside the project directory, so the default Compile globs do
+    not pick these files up twice.
+  -->
+  <PropertyGroup>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/generated</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+
+</Project>

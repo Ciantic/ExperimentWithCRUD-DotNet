@@ -27,13 +27,10 @@
 - `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
 - `[InsertableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
 - `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
-- Generated files are normally kept in memory by the compiler.
-- To inspect generated source as files, build with:
-  `dotnet build src/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
-- Default output is under `obj/<Project>/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`.
-- Use `CompilerGeneratedFilesOutputPath` to override the output directory.
-- Normal builds do **not** refresh already-emitted `.g.cs` files, so they can be stale. Re-run with `EmitCompilerGeneratedFiles=true` before inspecting them.
-- Emitted files are under the root `obj/`, are gitignored, and are removed by `dotnet clean`.
+- Generated files are always written to disk so they can be inspected and navigated.
+- Output is under `obj/<Project>/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`, configured in `Directory.Build.targets` (`EmitCompilerGeneratedFiles` + `CompilerGeneratedFilesOutputPath`).
+- Rebuild the owning project after changing a generator or an attributed model to refresh the emitted `.g.cs` files.
+- Emitted files are under the root `obj/`, are gitignored, and are **not** tracked by the build, so `dotnet clean` leaves them behind; delete `obj/<Project>/<Configuration>` (or just its `generated` folder) to purge stale copies.
 - All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s and validates nested `IValidatableObject` value objects; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
 - `TestBackend` calls `builder.Services.AddValidation()`; .NET Minimal API validation then validates endpoint parameters, nested objects, and `IValidatableObject` implementations before handlers run. Use `DisableValidation()` only for deliberate exceptions.
 
@@ -46,7 +43,7 @@
 
 ## Conventions
 - Central Package Management: NuGet versions belong only in `Directory.Packages.props`; csproj files use versionless `PackageReference`.
-- Shared compiler/analyzer settings live in `Directory.Build.props` (nullable, implicit usings, warnings as errors).
+- Shared compiler/analyzer settings live in `Directory.Build.props` (nullable, implicit usings, warnings as errors); settings that need `$(TargetFramework)` (such as emitting generated files) live in `Directory.Build.targets`.
 - Use file-scoped namespaces and `sealed record` domain models with `required`/`init`. `User`/`Role` must stay classes (Identity base types).
 - Use EF Core's default table and column casing.
 - Keep one `DbContext` per service. EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
@@ -65,4 +62,4 @@
 - `--test-db` seeds only a fresh database; the seeder is not idempotent.
 - Don't commit `bin/`/`obj/`; coverage/test output is ignored.
 - Build output is centralized in `Directory.Build.props`: `bin/<Project>/` and `obj/<Project>/` at the repository root, so project folders stay clean. Don't override `BaseOutputPath`/`BaseIntermediateOutputPath` per project, and don't build two projects concurrently with `--no-incremental` (a rebuild of one project deletes another's intermediate output).
-- Generated `.g.cs` files under the root `obj/` are stale unless the build used `EmitCompilerGeneratedFiles=true`; don't edit or rely on old copies.
+- Generated `.g.cs` files are always emitted under the root `obj/` as part of a normal build; don't edit them, and rebuild the owning project after changing a generator or attributed model.
