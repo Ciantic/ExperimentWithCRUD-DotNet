@@ -29,11 +29,15 @@ src/
     appsettings.json
   UserService/                # UserDbContext + models
     UserService.csproj
+bin/<Project>/                # build output (gitignored)
+obj/<Project>/                # intermediate output (gitignored)
 ```
 
 Every project folder holds its `.csproj` and sources at the root; there are no
 nested `src/` or `tests/` directories. Test projects are separate folders named
-`<Name>.Tests`.
+`<Name>.Tests`. Build artifacts are centralized by `Directory.Build.props`, so
+`bin/` and `obj/` exist only at the repository root, one subdirectory per
+project.
 
 ## Common commands
 

@@ -20,6 +20,18 @@
   </PropertyGroup>
 
   <!--
+    Central build output: every project writes to bin/<Project> and obj/<Project>
+    at the repository root, so project folders stay free of build artifacts.
+    BaseIntermediateOutputPath must be set before the SDK imports project
+    extensions, which is why it lives here rather than in a project file.
+  -->
+  <PropertyGroup>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+    <BaseOutputPath>$(RepoRoot)bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(RepoRoot)obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <!--
     Packaging metadata shared by every package produced from this repository.
     Individual projects can override any of these values.
   -->

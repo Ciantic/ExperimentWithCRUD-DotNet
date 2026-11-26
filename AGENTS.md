@@ -30,10 +30,10 @@
 - Generated files are normally kept in memory by the compiler.
 - To inspect generated source as files, build with:
   `dotnet build src/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
-- Default output is under the project's `obj/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`.
+- Default output is under `obj/<Project>/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`.
 - Use `CompilerGeneratedFilesOutputPath` to override the output directory.
 - Normal builds do **not** refresh already-emitted `.g.cs` files, so they can be stale. Re-run with `EmitCompilerGeneratedFiles=true` before inspecting them.
-- Emitted files are under `obj/`, are gitignored, and are removed by `dotnet clean`.
+- Emitted files are under the root `obj/`, are gitignored, and are removed by `dotnet clean`.
 - All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s and validates nested `IValidatableObject` value objects; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
 - `TestBackend` calls `builder.Services.AddValidation()`; .NET Minimal API validation then validates endpoint parameters, nested objects, and `IValidatableObject` implementations before handlers run. Use `DisableValidation()` only for deliberate exceptions.
 
@@ -64,4 +64,5 @@
 - A valueless `--test-db` consumes the next argument; pass other switches first (`--urls=... --test-db`).
 - `--test-db` seeds only a fresh database; the seeder is not idempotent.
 - Don't commit `bin/`/`obj/`; coverage/test output is ignored.
-- Generated `.g.cs` files under `obj/` are stale unless the build used `EmitCompilerGeneratedFiles=true`; don't edit or rely on old copies.
+- Build output is centralized in `Directory.Build.props`: `bin/<Project>/` and `obj/<Project>/` at the repository root, so project folders stay clean. Don't override `BaseOutputPath`/`BaseIntermediateOutputPath` per project, and don't build two projects concurrently with `--no-incremental` (a rebuild of one project deletes another's intermediate output).
+- Generated `.g.cs` files under the root `obj/` are stale unless the build used `EmitCompilerGeneratedFiles=true`; don't edit or rely on old copies.
