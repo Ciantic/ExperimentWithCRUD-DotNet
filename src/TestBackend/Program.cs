@@ -1,6 +1,5 @@
 using Common.Serialization;
 using InvoiceService;
-using InvoiceService.Controllers;
 using InvoiceService.Persistence;
 using Microsoft.EntityFrameworkCore;
 using MockData;
@@ -39,22 +38,20 @@ public static class Program
         var connectionString = builder.Configuration.GetConnectionString("Postgres")
             ?? "Host=localhost;Port=5432;Database=exampleinvoicing;Username=postgres;Password=postgres";
 
-        builder.Services.AddDbContext<InvoiceDbContext>(options =>
-            Configure(options, testDatabase, connectionString));
+        if (testDatabase is not null)
+        {
+            builder.Services.AddInvoiceService(testDatabase);
+        }
+        else
+        {
+            builder.Services.AddInvoiceService(connectionString);
+        }
 
         builder.Services.AddDbContext<UserDbContext>(options =>
             Configure(options, testDatabase, connectionString));
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
-
-        builder.Services
-            .AddControllers()
-            .AddApplicationPart(typeof(InvoicePatchController).Assembly)
-            .AddJsonOptions(options =>
-            {
-                options.JsonSerializerOptions.TypeInfoResolver = CommonJsonOptions.Default.TypeInfoResolver;
-            });
 
         var app = builder.Build();
 
