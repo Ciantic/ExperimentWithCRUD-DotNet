@@ -17,8 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\InvoiceService.csproj" />
-    <ProjectReference Include="..\..\PgTestServer\PgTestServer.csproj" />
+    <ProjectReference Include="..\InvoiceService\InvoiceService.csproj" />
+    <ProjectReference Include="..\PgTestServer\PgTestServer.csproj" />
   </ItemGroup>
 
 </Project>

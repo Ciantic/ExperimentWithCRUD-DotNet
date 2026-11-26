@@ -6,8 +6,8 @@
 ## Repository
 - .NET 11 solution (`ExampleInvoicingApp.slnx`), SDK pinned in `global.json` (preview build).
 - EF Core 11 + Npgsql; PostgreSQL 18 is the target.
-- One folder per project: `projects/<Name>/` with the `.csproj` at the project root.
-- Sources live in `src/`; tests in `tests/` when present.
+- One folder per project under `src/`: `src/<Name>/` with the `.csproj` and sources at the project root.
+- Test projects are separate folders named `<Name>.Tests` (`src/Common.Tests/`, `src/InvoiceService.Tests/`, ...); no project has nested `src/` or `tests/` directories.
 
 ## Projects
 - `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, and validation helpers.
@@ -21,7 +21,7 @@
 - `InvoiceService.Tests`, `PgTestServer.Tests` — xUnit.
 
 ## Source generators
-- Attributes live in `Common/src/Attributes`; generator code lives in `projects/Common.SourceGenerator/src`.
+- Attributes live in `src/Common/Attributes`; generator code lives in `src/Common.SourceGenerator`.
 - `InvoiceService` and `UserService` reference the generator as an analyzer.
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
 - `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
@@ -29,7 +29,7 @@
 - `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
 - Generated files are normally kept in memory by the compiler.
 - To inspect generated source as files, build with:
-  `dotnet build projects/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
+  `dotnet build src/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
 - Default output is under the project's `obj/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`.
 - Use `CompilerGeneratedFilesOutputPath` to override the output directory.
 - Normal builds do **not** refresh already-emitted `.g.cs` files, so they can be stale. Re-run with `EmitCompilerGeneratedFiles=true` before inspecting them.
@@ -40,15 +40,14 @@
 ## Commands
 - Build: `dotnet build ExampleInvoicingApp.slnx`
 - Test: `dotnet test ExampleInvoicingApp.slnx`
-- Backend: `dotnet run --project projects/TestBackend`
-- Disposable backend DB: `dotnet run --project projects/TestBackend -- --test-db`
-- Mock data JSON: `dotnet run --project projects/TestBackend -- --mock-json`
+- Backend: `dotnet run --project src/TestBackend`
+- Disposable backend DB: `dotnet run --project src/TestBackend -- --test-db`
+- Mock data JSON: `dotnet run --project src/TestBackend -- --mock-json`
 
 ## Conventions
 - Central Package Management: NuGet versions belong only in `Directory.Packages.props`; csproj files use versionless `PackageReference`.
 - Shared compiler/analyzer settings live in `Directory.Build.props` (nullable, implicit usings, warnings as errors).
 - Use file-scoped namespaces and `sealed record` domain models with `required`/`init`. `User`/`Role` must stay classes (Identity base types).
-- A csproj at the project root must exclude its test tree: `<Compile Remove="tests/**" />` (plus `None`/`EmbeddedResource`).
 - Use EF Core's default table and column casing.
 - Keep one `DbContext` per service. EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
@@ -61,7 +60,7 @@
 - Test containers clean up on process exit; stale state is pruned on the next run.
 
 ## Gotchas
-- Use `projects/`, not `packages/` — the .NET gitignore ignores `**/packages/*`.
+- Use `src/`, not `packages/` — the .NET gitignore ignores `**/packages/*`.
 - A valueless `--test-db` consumes the next argument; pass other switches first (`--urls=... --test-db`).
 - `--test-db` seeds only a fresh database; the seeder is not idempotent.
 - Don't commit `bin/`/`obj/`; coverage/test output is ignored.

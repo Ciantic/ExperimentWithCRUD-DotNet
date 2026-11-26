@@ -24,10 +24,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Common\Common.csproj" />
-    <ProjectReference Include="..\..\PgTestServer\PgTestServer.csproj" />
-    <ProjectReference Include="..\Common.SourceGenerator.csproj" />
-    <ProjectReference Include="..\Common.SourceGenerator.csproj"
+    <ProjectReference Include="..\Common\Common.csproj" />
+    <ProjectReference Include="..\PgTestServer\PgTestServer.csproj" />
+    <ProjectReference Include="..\Common.SourceGenerator\Common.SourceGenerator.csproj" />
+    <ProjectReference Include="..\Common.SourceGenerator\Common.SourceGenerator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>

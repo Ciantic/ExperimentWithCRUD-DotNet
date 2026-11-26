@@ -1,25 +1,15 @@
 <Solution>
-  <Folder Name="/projects/Common/">
-    <Project Path="projects/Common/Common.csproj" />
-    <Project Path="projects/Common.SourceGenerator/Common.SourceGenerator.csproj" />
-    <Project Path="projects/Common.SourceGenerator/tests/Common.SourceGenerator.Tests.csproj" />
-    <Project Path="projects/Common/tests/Common.Tests.csproj" />
-  </Folder>
-  <Folder Name="/projects/InvoiceService/">
-    <Project Path="projects/InvoiceService/InvoiceService.csproj" />
-    <Project Path="projects/InvoiceService/tests/InvoiceService.Tests.csproj" />
-  </Folder>
-  <Folder Name="/projects/MockData/">
-    <Project Path="projects/MockData/MockData.csproj" />
-  </Folder>
-  <Folder Name="/projects/PgTestServer/">
-    <Project Path="projects/PgTestServer/PgTestServer.csproj" />
-    <Project Path="projects/PgTestServer/tests/PgTestServer.Tests.csproj" />
-  </Folder>
-  <Folder Name="/projects/TestBackend/">
-    <Project Path="projects/TestBackend/TestBackend.csproj" />
-  </Folder>
-  <Folder Name="/projects/UserService/">
-    <Project Path="projects/UserService/UserService.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/Common/Common.csproj" />
+    <Project Path="src/Common.SourceGenerator/Common.SourceGenerator.csproj" />
+    <Project Path="src/Common.SourceGenerator.Tests/Common.SourceGenerator.Tests.csproj" />
+    <Project Path="src/Common.Tests/Common.Tests.csproj" />
+    <Project Path="src/InvoiceService/InvoiceService.csproj" />
+    <Project Path="src/InvoiceService.Tests/InvoiceService.Tests.csproj" />
+    <Project Path="src/MockData/MockData.csproj" />
+    <Project Path="src/PgTestServer/PgTestServer.csproj" />
+    <Project Path="src/PgTestServer.Tests/PgTestServer.Tests.csproj" />
+    <Project Path="src/TestBackend/TestBackend.csproj" />
+    <Project Path="src/UserService/UserService.csproj" />
   </Folder>
 </Solution>

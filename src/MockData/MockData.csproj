@@ -10,11 +10,4 @@
     <ProjectReference Include="..\UserService\UserService.csproj" />
   </ItemGroup>
 
-  <!-- The project file lives at the project root, so keep its test tree out of the library. -->
-  <ItemGroup>
-    <Compile Remove="tests/**" />
-    <EmbeddedResource Remove="tests/**" />
-    <None Remove="tests/**" />
-  </ItemGroup>
-
 </Project>

@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PgTestServer.csproj" />
+    <ProjectReference Include="..\PgTestServer\PgTestServer.csproj" />
   </ItemGroup>
 
 </Project>

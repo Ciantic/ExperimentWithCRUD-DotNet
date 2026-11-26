@@ -9,31 +9,31 @@ ExampleInvoicingApp.slnx      Solution
 global.json                   Pinned SDK version
 Directory.Build.props         Shared compiler, analysis and packaging settings
 Directory.Packages.props      Central Package Management (single source for NuGet versions)
-projects/
-  Common/
-    Common.csproj             # shared serialization infrastructure
-    src/
-  InvoiceService/
-    InvoiceService.csproj     # project at the project root
-    src/                      # sources
-    tests/
-      InvoiceService.Tests.csproj
-  MockData/
-    MockData.csproj           # mock data seeding
-    src/
-  PgTestServer/
-    PgTestServer.csproj       # project at the project root
-    src/                      # sources
-    tests/
-      PgTestServer.Tests.csproj
-  TestBackend/
-    TestBackend.csproj        # minimal API host
+src/
+  Common/                     # shared serialization infrastructure
+    Common.csproj
+  Common.SourceGenerator/     # Roslyn generator for patch/insert contracts
+    Common.SourceGenerator.csproj
+  Common.SourceGenerator.Tests/
+  Common.Tests/
+  InvoiceService/             # invoicing domain + InvoiceDbContext
+    InvoiceService.csproj
+  InvoiceService.Tests/
+  MockData/                   # mock data seeding
+    MockData.csproj
+  PgTestServer/               # disposable PostgreSQL server for tests
+    PgTestServer.csproj
+  PgTestServer.Tests/
+  TestBackend/                # minimal API host
+    TestBackend.csproj
     appsettings.json
-    src/                      # Program.cs
-  UserService/
-    UserService.csproj        # project at the project root
-    src/                      # UserDbContext + models
+  UserService/                # UserDbContext + models
+    UserService.csproj
 ```
+
+Every project folder holds its `.csproj` and sources at the root; there are no
+nested `src/` or `tests/` directories. Test projects are separate folders named
+`<Name>.Tests`.
 
 ## Common commands
 
@@ -61,10 +61,10 @@ amount/total triggers after the tables are created.
 ## Running the backend
 
 ```bash
-dotnet run --project projects/TestBackend
-dotnet run --project projects/TestBackend -- --test-db
-dotnet run --project projects/TestBackend -- --show-schema
-dotnet run --project projects/TestBackend -- --mock-json
+dotnet run --project src/TestBackend
+dotnet run --project src/TestBackend -- --test-db
+dotnet run --project src/TestBackend -- --show-schema
+dotnet run --project src/TestBackend -- --mock-json
 ```
 
 By default the backend uses the `ConnectionStrings:Postgres` database. Passing
