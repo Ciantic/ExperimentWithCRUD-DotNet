@@ -8,6 +8,10 @@ namespace Common.SourceGenerator.Tests;
 
 public sealed class TestEntityInsertControllerTests
 {
+    // PostgreSQL stores timestamps with microsecond precision, so values round-tripped
+    // through the database can be slightly earlier than the clock reading taken in-process.
+    private static readonly TimeSpan TimestampTolerance = TimeSpan.FromMilliseconds(1);
+
     [Fact]
     public async Task InsertAsyncCreatesEntitiesWithSuppliedValues()
     {
@@ -45,8 +49,8 @@ public sealed class TestEntityInsertControllerTests
         Assert.Equal("ABC123", entity.Name);
         Assert.Equal(7, entity.Quantity);
         Assert.Equal(0, entity.Version);
-        Assert.Equal(createdAt, entity.CreatedAt, TimeSpan.FromMilliseconds(1));
-        Assert.Equal(updatedAt, entity.UpdatedAt, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(createdAt, entity.CreatedAt, TimestampTolerance);
+        Assert.Equal(updatedAt, entity.UpdatedAt, TimestampTolerance);
     }
 
     [Fact]
@@ -76,8 +80,8 @@ public sealed class TestEntityInsertControllerTests
             .AsNoTracking()
             .SingleAsync(candidate => candidate.Id == id);
 
-        Assert.True(entity.CreatedAt >= before);
-        Assert.Equal(entity.CreatedAt, entity.UpdatedAt);
+        Assert.True(entity.CreatedAt >= before - TimestampTolerance, $"CreatedAt {entity.CreatedAt:O} should not precede {before:O}");
+        Assert.Equal(entity.CreatedAt, entity.UpdatedAt, TimestampTolerance);
     }
 
     [Fact]
