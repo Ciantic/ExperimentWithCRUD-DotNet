@@ -46,8 +46,8 @@ public static class Program
         builder.Services.AddDbContext<AppDbContext>(options =>
             Configure(options, testDatabase, connectionString));
 
-        // Generated controllers depend on the base type; point it at the app context.
-        builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        // Generated controllers depend on the invoicing contract; AppDbContext implements it.
+        builder.Services.AddScoped<IInvoiceDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
@@ -119,7 +119,7 @@ public static class Program
         using var scope = services.CreateScope();
         await MockDataSeeder.SeedAsync(
             scope.ServiceProvider.GetRequiredService<UserDbContext>(),
-            scope.ServiceProvider.GetRequiredService<AppDbContext>());
+            scope.ServiceProvider.GetRequiredService<IInvoiceDbContext>());
     }
 
     private static string SerializeMockData()

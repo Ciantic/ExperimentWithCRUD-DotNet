@@ -12,7 +12,7 @@
 ## Projects
 - `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, and validation helpers.
 - `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts.
-- `InvoiceService` — invoicing model exposed as an EF model shim (`InvoiceModelExtensions`); trigger SQL in `InvoiceTriggers`. Ships no `DbContext`.
+- `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`. Ships no `DbContext`.
 - `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext`.
 - `MockData` — seeds the user context and the invoicing model (`MockDataSeeder`).
 - `TestBackend` — minimal API host; `AppDbContext` composes the service model fragments.
@@ -24,9 +24,9 @@
 - Attributes live in `src/Common/Attributes`; generator code lives in `src/Common.SourceGenerator`.
 - `InvoiceService` and `UserService` reference the generator as an analyzer.
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
-- `[PatchableEndpoint(typeof(DbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
-- `[InsertableEndpoint(typeof(DbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
-- Generated controllers resolve the context type from DI; services without their own context pass `typeof(DbContext)` and the host must alias the base type to the context that maps the entity (see `TestBackend`).
+- `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
+- `[InsertableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
+- Generated controllers resolve the context type from DI; it need not derive from `DbContext`. `InvoiceService` generated controllers take `IInvoiceDbContext`; the host registers `AddScoped<IInvoiceDbContext>(...)` pointing at the context that composes the invoicing model (see `TestBackend`).
 - `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
 - Generated files are always written to disk so they can be inspected and navigated.
 - Output is under `obj/<Project>/<Configuration>/<TargetFramework>/generated/<GeneratorAssembly>/<GeneratorType>/`, configured in `Directory.Build.targets` (`EmitCompilerGeneratedFiles` + `CompilerGeneratedFilesOutputPath`).
@@ -48,8 +48,8 @@
 - Use file-scoped namespaces and `sealed record` domain models with `required`/`init`. `User`/`Role` must stay classes (Identity base types).
 - Use EF Core's default table and column casing.
 - Keep one `DbContext` per service. EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
-- Services expose model fragments (`ApplyInvoiceServiceModel()` on `ModelBuilder`/`ModelConfigurationBuilder`); the host composes them into its own context (`TestBackend.AppDbContext`). Model mappings must set table names explicitly, because table names otherwise derive from the context's `DbSet` property names.
-- `InvoiceService` generated controllers take `DbContext`; the host registers `AddScoped<DbContext>(...)` pointing at the context that maps the invoicing model.
+- Services expose model fragments (`IInvoiceDbContext.ConfigureModel()` / `ConfigureConventions()`); the host composes them into its own context (`TestBackend.AppDbContext`). Model mappings must set table names explicitly, because table names otherwise derive from the context's `DbSet` property names.
+- `IInvoiceDbContext` declares the invoicing `DbSet` properties plus `Set<T>()`, `Database` and `SaveChangesAsync`, so a host context must declare the sets to compile; it also needs the model shim, which the compiler cannot enforce.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
 - Keep `TestBackend` as `Program`/`Main` (no top-level statements) and use `[LoggerMessage]` logging (CA1848 is an error).
 

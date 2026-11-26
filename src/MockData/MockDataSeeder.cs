@@ -1,5 +1,4 @@
-using InvoiceService.Models;
-using Microsoft.EntityFrameworkCore;
+using InvoiceService;
 using UserService;
 
 namespace MockData;
@@ -8,11 +7,11 @@ namespace MockData;
 public static class MockDataSeeder
 {
     /// <param name="invoices">
-    /// Context that maps the invoicing model, for example the host's application context.
+    /// Invoicing data access from the host, for example its application context.
     /// </param>
     public static async Task SeedAsync(
         UserDbContext users,
-        DbContext invoices,
+        IInvoiceDbContext invoices,
         CancellationToken cancellationToken = default)
     {
         var data = MockDataFactory.Create();
@@ -23,9 +22,9 @@ public static class MockDataSeeder
 
         await users.SaveChangesAsync(cancellationToken);
 
-        invoices.Set<Seller>().AddRange(data.Sellers);
-        invoices.Set<Customer>().AddRange(data.Customers);
-        invoices.Set<Invoice>().AddRange(data.Invoices);
+        invoices.Sellers.AddRange(data.Sellers);
+        invoices.Customers.AddRange(data.Customers);
+        invoices.Invoices.AddRange(data.Invoices);
         await invoices.SaveChangesAsync(cancellationToken);
     }
 }

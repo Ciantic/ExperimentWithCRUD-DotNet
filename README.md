@@ -17,7 +17,7 @@ src/
     Common.SourceGenerator.csproj
   Common.SourceGenerator.Tests/
   Common.Tests/
-  InvoiceService/             # invoicing domain + EF model shim (no DbContext)
+  InvoiceService/             # invoicing domain, EF model shim, IInvoiceDbContext
     InvoiceService.csproj
   InvoiceService.Tests/
   MockData/                   # mock data seeding
@@ -53,12 +53,15 @@ dotnet pack -c Release
 
 `UserService` owns the `tenant` table and the `Tenant` model. Users belong to
 tenants through the `Membership` join entity (many-to-many), keyed by
-`(user_id, tenant_id)`. `InvoiceService` ships no `DbContext`: it exposes its
-model as `ModelBuilder`/`ModelConfigurationBuilder` extensions
-(`InvoiceModelExtensions.ApplyInvoiceServiceModel`), and the host composes them
-into its own context. `TestBackend` does this in `AppDbContext`; generated
-invoicing controllers depend on the base `DbContext`, which the host aliases to
-`AppDbContext` in DI. Both models apply the shared
+`(user_id, tenant_id)`. `InvoiceService` ships no `DbContext`: it defines
+`IInvoiceDbContext`, which carries the `DbSet` properties (`Tenants`, `Customers`,
+`Sellers`, `Invoices`, `InvoiceRows`), `Set<T>()`, `Database`,
+`SaveChangesAsync`, and the static `ConfigureModel`/`ConfigureConventions` members
+that register the invoicing entities and value-object conversions. A host context
+implementing the interface must declare those sets, and `TestBackend` does so in
+`AppDbContext`, calling the static members from its `OnModelCreating` and
+`ConfigureConventions` overrides; `AppDbContext` is also the registration behind
+`IInvoiceDbContext` in DI. Both models apply the shared
 `UserService.Persistence.TenantConfiguration`, so the table mapping and the
 `TenantId` value converter are defined once, and every configuration sets its
 table name explicitly so the schema does not depend on `DbSet` property names.
@@ -109,7 +112,7 @@ so tests are isolated even from database-wide APIs like EF Core's
 
 | Project | Description |
 | ------- | ----------- |
-| `InvoiceService` | Invoicing domain, EF model fragment, and generated controllers. |
+| `InvoiceService` | Invoicing domain, EF model fragment, `IInvoiceDbContext`, and generated controllers. |
 | `MockData` | Mock data seeding for the invoicing and user services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
 | `TestBackend` | Minimal API host; `AppDbContext` composes the service model fragments. |

@@ -28,6 +28,6 @@ public sealed class InvoiceServiceRegistrationTests
         var parts = provider.GetRequiredService<ApplicationPartManager>().ApplicationParts;
 
         Assert.Contains(parts, part =>
-            part is AssemblyPart assemblyPart && assemblyPart.Assembly == typeof(InvoiceModelExtensions).Assembly);
+            part is AssemblyPart assemblyPart && assemblyPart.Assembly == typeof(IInvoiceDbContext).Assembly);
     }
 }

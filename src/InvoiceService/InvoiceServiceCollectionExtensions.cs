@@ -6,7 +6,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <summary>
 /// Registers the generated API controllers that ship with the invoicing
 /// service. The host application owns the <c>DbContext</c> and maps the
-/// invoicing model through <see cref="InvoiceModelExtensions"/>.
+/// invoicing model through <see cref="IInvoiceDbContext"/>.
 /// </summary>
 public static class InvoiceServiceCollectionExtensions
 {
@@ -17,7 +17,7 @@ public static class InvoiceServiceCollectionExtensions
 
         services
             .AddControllers()
-            .AddApplicationPart(typeof(InvoiceModelExtensions).Assembly)
+            .AddApplicationPart(typeof(IInvoiceDbContext).Assembly)
             .AddJsonOptions(options =>
                 options.JsonSerializerOptions.TypeInfoResolver = CommonJsonOptions.Default.TypeInfoResolver);
 
