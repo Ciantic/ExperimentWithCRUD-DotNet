@@ -60,16 +60,25 @@ tenants through the `Membership` join entity (many-to-many), keyed by
 that register the invoicing entities and value-object conversions. A host context
 implementing the interface must declare those sets, and `TestBackend` does so in
 `AppDbContext`, calling the static members from its `OnModelCreating` and
-`ConfigureConventions` overrides; `AppDbContext` is also the registration behind
-`IInvoiceDbContext` in DI. Both models apply the shared
-`UserService.Persistence.TenantConfiguration`, so the table mapping and the
-`TenantId` value converter are defined once, and every configuration sets its
-table name explicitly so the schema does not depend on `DbSet` property names.
-EF Core relationships cannot cross `DbContext` boundaries — each context has its
-own model and change tracker, so types are the link plus the database foreign
-key. When several contexts share a database, let migrations (or one owning
-context) create each table; `EnsureCreated` does not compose across contexts.
-EF Core does not model triggers, so
+`ConfigureConventions` overrides.
+
+`AppDbContext` inherits from `UserService.UserDbContext`, so one context maps the
+whole database: Identity/`Tenant`/`Membership` from the base, invoicing from the
+interface. That is why `UserDbContext` is unsealed and exposes a protected
+constructor taking non-generic `DbContextOptions` — EF's
+`DbContextOptions<TContext>` is not interchangeable between context types, so a
+derived context passes its own options through that constructor. UserService
+cannot be interface-only like InvoiceService because `IdentityDbContext` must be
+derived from, not composed. DI registers `AppDbContext` and aliases both
+`UserDbContext` and `IInvoiceDbContext` to that single instance.
+
+Both models apply the shared `UserService.Persistence.TenantConfiguration`, so
+the table mapping and the `TenantId` value converter are defined once, and every
+configuration sets its table name explicitly so the schema does not depend on
+`DbSet` property names. Because one context now owns the complete model,
+`EnsureCreated` produces the whole schema; should the app ever split contexts
+again, `EnsureCreated` would not compose and the DDL would have to be applied
+per context. EF Core does not model triggers, so
 `InvoiceService.Persistence.InvoiceTriggers.CreateSql` installs the amount/total
 triggers after the tables are created.
 
@@ -84,18 +93,14 @@ dotnet run --project src/TestBackend -- --mock-json
 
 By default the backend uses the `ConnectionStrings:Postgres` database. Passing
 `--test-db` starts a disposable Podman-managed `postgres:18` container, creates
-a fresh database with the schema from both contexts, seeds mock data, and
-registers the contexts against it; the container is removed when the app exits.
+a fresh database with `EnsureCreated` from the app model, seeds mock data, and
+registers the context against it; the container is removed when the app exits.
 Put `--test-db` last when combining it with other switches (a valueless
 `--switch` consumes the following argument).
 
-Schema creation applies the DDL generated from both EF models with
-`IF NOT EXISTS`, because `EnsureCreated` is database-wide: used with the second
-context it would see the first context's tables and create nothing.
-
-Passing `--show-schema` prints the same combined DDL and invoice trigger SQL to
-standard output, then exits without connecting to PostgreSQL or starting the
-web host.
+Passing `--show-schema` prints the DDL generated from the app model plus the
+invoice trigger SQL to standard output, then exits without connecting to
+PostgreSQL or starting the web host.
 
 Passing `--mock-json` prints the mock tenants, users, memberships, sellers,
 customers, and invoices as indented JSON. It exits without starting the web

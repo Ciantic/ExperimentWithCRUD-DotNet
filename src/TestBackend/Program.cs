@@ -23,7 +23,7 @@ public static class Program
         var builder = WebApplication.CreateBuilder(args);
 
         // --test-db runs against a disposable PostgreSQL container instead of the
-        // configured database. The schema is created from both contexts, then
+        // configured database. The schema is created from the app model, then
         // mock data is inserted.
         var useTestDatabase = args.Contains("--test-db", StringComparer.OrdinalIgnoreCase);
         var showSchema = args.Contains("--show-schema", StringComparer.OrdinalIgnoreCase);
@@ -40,13 +40,11 @@ public static class Program
 
         builder.Services.AddInvoiceService();
 
-        builder.Services.AddDbContext<UserDbContext>(options =>
-            Configure(options, testDatabase, connectionString));
-
         builder.Services.AddDbContext<AppDbContext>(options =>
             Configure(options, testDatabase, connectionString));
 
-        // Generated controllers depend on the invoicing contract; AppDbContext implements it.
+        // AppDbContext covers both models; expose it under the contracts consumers ask for.
+        builder.Services.AddScoped<UserDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         builder.Services.AddScoped<IInvoiceDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
@@ -56,10 +54,12 @@ public static class Program
 
         if (showSchema)
         {
+            using var scope = app.Services.CreateScope();
+            var script = scope.ServiceProvider.GetRequiredService<AppDbContext>()
+                .Database.GenerateCreateScript();
+
             await Console.Out.WriteLineAsync(
-                string.Join(
-                    Environment.NewLine,
-                    GenerateSchemaScripts(app.Services).Append(InvoiceTriggers.CreateSql)));
+                string.Join(Environment.NewLine, script, InvoiceTriggers.CreateSql));
             return;
         }
 
@@ -104,10 +104,8 @@ public static class Program
         using var scope = services.CreateScope();
         var appDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        foreach (var script in GenerateSchemaScripts(scope.ServiceProvider))
-        {
-            await appDb.Database.ExecuteSqlRawAsync(script);
-        }
+        // AppDbContext maps every table, so EnsureCreated covers the whole database.
+        await appDb.Database.EnsureCreatedAsync();
 
         // EF does not model triggers, so install the amount/total triggers after
         // the tables exist.
@@ -144,27 +142,6 @@ public static class Program
         return JsonSerializer.Serialize(jsonData, CommonJsonOptions.Default);
     }
 
-    private static string[] GenerateSchemaScripts(IServiceProvider services)
-    {
-        // EnsureCreated is database-wide: once the first context creates its tables,
-        // the second sees tables and creates nothing. Generate the same DDL from both
-        // models instead and apply it idempotently; both map the shared tenant table.
-        var contexts = new DbContext[]
-        {
-            services.GetRequiredService<UserDbContext>(),
-            services.GetRequiredService<AppDbContext>(),
-        };
-
-        return contexts
-            .Select(context => MakeIdempotent(context.Database.GenerateCreateScript()))
-            .ToArray();
-    }
-
-    private static string MakeIdempotent(string script) =>
-        script
-            .Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", StringComparison.Ordinal)
-            .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", StringComparison.Ordinal)
-            .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", StringComparison.Ordinal);
 }
 
 internal static partial class Log

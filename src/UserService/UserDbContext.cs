@@ -6,9 +6,24 @@ using UserService.Persistence;
 namespace UserService;
 
 /// <summary>ASP.NET Core Identity context for tenants, users and roles.</summary>
-public sealed class UserDbContext(DbContextOptions<UserDbContext> options)
-    : IdentityDbContext<User, Role, Guid>(options)
+/// <remarks>
+/// Not sealed: hosts can derive a context that composes this model with the
+/// models of other services. Deriving contexts pass their own
+/// <see cref="DbContextOptions"/> through the protected constructor.
+/// </remarks>
+public class UserDbContext : IdentityDbContext<User, Role, Guid>
 {
+    public UserDbContext(DbContextOptions<UserDbContext> options)
+        : base(options)
+    {
+    }
+
+    /// <summary>Constructor for derived contexts, whose options have a different context type.</summary>
+    protected UserDbContext(DbContextOptions options)
+        : base(options)
+    {
+    }
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
     public DbSet<Membership> Memberships => Set<Membership>();

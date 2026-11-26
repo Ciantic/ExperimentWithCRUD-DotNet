@@ -1,18 +1,20 @@
 using InvoiceService;
 using InvoiceService.Models;
 using Microsoft.EntityFrameworkCore;
-using UserService.Models;
+using UserService;
 
 namespace TestBackend;
 
 /// <summary>
-/// Application context that composes the model fragments owned by the hosted
-/// services. Each service supplies mappings; this context owns the lifetime.
+/// Application context. It derives from <see cref="UserDbContext"/> so the
+/// Identity/tenant model is shared, and composes the invoicing model through
+/// <see cref="IInvoiceDbContext"/>. One context therefore maps the whole
+/// database, which keeps <c>EnsureCreated</c> and the generated DDL coherent.
 /// </summary>
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IInvoiceDbContext
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
+    : UserDbContext(options), IInvoiceDbContext
 {
-    public DbSet<Tenant> Tenants => Set<Tenant>();
-
+    // Tenants comes from UserDbContext, which already satisfies the contract member.
     public DbSet<Customer> Customers => Set<Customer>();
 
     public DbSet<Seller> Sellers => Set<Seller>();
@@ -27,9 +29,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         IInvoiceDbContext.ConfigureConventions(configurationBuilder);
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        base.OnModelCreating(modelBuilder);
-        IInvoiceDbContext.ConfigureModel(modelBuilder);
+        base.OnModelCreating(builder);
+        IInvoiceDbContext.ConfigureModel(builder);
     }
 }

@@ -13,9 +13,9 @@
 - `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, and validation helpers.
 - `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts.
 - `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`. Ships no `DbContext`.
-- `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext`.
+- `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext` (unsealed, with a protected `DbContextOptions` constructor for derived hosts).
 - `MockData` — seeds the user context and the invoicing model (`MockDataSeeder`).
-- `TestBackend` — minimal API host; `AppDbContext` composes the service model fragments.
+- `TestBackend` — minimal API host; `AppDbContext : UserDbContext, IInvoiceDbContext` maps the whole database.
 - `PgTestServer` — Podman-managed PostgreSQL shared by tests.
 - `Common.SourceGenerator.Tests` — xUnit; generator output tests plus self-contained test models/`TestDbContext` for generated controller tests.
 - `InvoiceService.Tests`, `PgTestServer.Tests` — xUnit.
@@ -47,15 +47,17 @@
 - Shared compiler/analyzer settings live in `Directory.Build.props` (nullable, implicit usings, warnings as errors); settings that need `$(TargetFramework)` (such as emitting generated files) live in `Directory.Build.targets`.
 - Use file-scoped namespaces and `sealed record` domain models with `required`/`init`. `User`/`Role` must stay classes (Identity base types).
 - Use EF Core's default table and column casing.
-- Keep one `DbContext` per service. EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
-- Services expose model fragments (`IInvoiceDbContext.ConfigureModel()` / `ConfigureConventions()`); the host composes them into its own context (`TestBackend.AppDbContext`). Model mappings must set table names explicitly, because table names otherwise derive from the context's `DbSet` property names.
+- Services expose model fragments; the host composes them into one context (`TestBackend.AppDbContext : UserDbContext`). EF relationships cannot cross contexts; links are shared CLR types plus database FKs.
+- `InvoiceService` exposes its model as `IInvoiceDbContext.ConfigureModel()` / `ConfigureConventions()`; the host calls them from its overrides. Model mappings must set table names explicitly, because table names otherwise derive from the context's `DbSet` property names.
+- A derived host context must pass its own options through a protected `DbContextOptions` constructor: `DbContextOptions<TContext>` is not interchangeable between context types. `UserDbContext` therefore has one.
+- `UserService` cannot be interface-only like `InvoiceService`: `IdentityDbContext` must be derived from, so it stays a concrete context.
 - `IInvoiceDbContext` declares the invoicing `DbSet` properties plus `Set<T>()`, `Database` and `SaveChangesAsync`, so a host context must declare the sets to compile; it also needs the model shim, which the compiler cannot enforce.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
 - Keep `TestBackend` as `Program`/`Main` (no top-level statements) and use `[LoggerMessage]` logging (CA1848 is an error).
 
 ## Testing notes
 - `PgtestServer.DatabaseAsync()` creates a fresh database per call; Podman must be installed (image pulled on first use).
-- `EnsureCreated` is database-wide and does not compose across contexts; `TestBackend` applies both models' DDL idempotently.
+- `AppDbContext` derives from `UserDbContext` and adds the invoicing model, so one context maps the whole database and `EnsureCreated` creates all tables. `EnsureCreated` is database-wide and does not compose across separate contexts, so keep it that way if more services are added.
 - EF does not model triggers; `InvoiceTriggers.CreateSql` must run after table creation.
 - Test containers clean up on process exit; stale state is pruned on the next run.
 
