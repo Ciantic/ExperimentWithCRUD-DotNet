@@ -19,25 +19,25 @@ namespace Common.SourceGenerator;
 [Generator(LanguageNames.CSharp)]
 public sealed class DbContractGenerator : IIncrementalGenerator
 {
-    private const string DbPatchableAttributeName = "Common.Attributes.DbPatchableAttribute";
+    internal const string DbPatchableAttributeName = "Common.Attributes.DbPatchableAttribute";
     private const string DbInsertableAttributeName = "Common.Attributes.DbInsertableAttribute";
-    private const string DbVersionAttributeName = "Common.Attributes.DbVersionAttribute";
-    private const string DbTenantAttributeName = "Common.Attributes.DbTenantAttribute";
-    private const string DbCreatedAtAttributeName = "Common.Attributes.DbCreatedAtAttribute";
-    private const string DbUpdatedAtAttributeName = "Common.Attributes.DbUpdatedAtAttribute";
+    internal const string DbVersionAttributeName = "Common.Attributes.DbVersionAttribute";
+    internal const string DbTenantAttributeName = "Common.Attributes.DbTenantAttribute";
+    internal const string DbCreatedAtAttributeName = "Common.Attributes.DbCreatedAtAttribute";
+    internal const string DbUpdatedAtAttributeName = "Common.Attributes.DbUpdatedAtAttribute";
     private const string DbDeletedAtAttributeName = "Common.Attributes.DbDeletedAtAttribute";
     private const string KeyAttributeName = "System.ComponentModel.DataAnnotations.KeyAttribute";
     private const string PrimaryKeyAttributeName = "Microsoft.EntityFrameworkCore.PrimaryKeyAttribute";
     private const string RequiredAttributeName = "System.ComponentModel.DataAnnotations.RequiredAttribute";
     private const string ValidationAttributeName = "System.ComponentModel.DataAnnotations.ValidationAttribute";
     private const string ValidatableObjectInterfaceName = "System.ComponentModel.DataAnnotations.IValidatableObject";
-    private const string NotMappedAttributeName = "System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute";
+    internal const string NotMappedAttributeName = "System.ComponentModel.DataAnnotations.Schema.NotMappedAttribute";
     private const string DatabaseGeneratedAttributeName = "System.ComponentModel.DataAnnotations.Schema.DatabaseGeneratedAttribute";
 
-    private const int DatabaseGeneratedIdentity = 1;
-    private const int DatabaseGeneratedComputed = 2;
+    internal const int DatabaseGeneratedIdentity = 1;
+    internal const int DatabaseGeneratedComputed = 2;
 
-    private static readonly SymbolDisplayFormat TypeFormat =
+    internal static readonly SymbolDisplayFormat TypeFormat =
         SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
             SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
             | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
@@ -427,7 +427,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         context.AddSource(model.HintName, SourceText.From(source.ToString(), Encoding.UTF8));
     }
 
-    private static IEnumerable<IPropertySymbol> GetAllProperties(INamedTypeSymbol type)
+    internal static IEnumerable<IPropertySymbol> GetAllProperties(INamedTypeSymbol type)
     {
         var hierarchy = new Stack<INamedTypeSymbol>();
         for (var current = type; current is not null; current = current.BaseType)
@@ -449,7 +449,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         }
     }
 
-    private static HashSet<string> GetKeyNames(
+    internal static HashSet<string> GetKeyNames(
         INamedTypeSymbol type,
         IEnumerable<IPropertySymbol> properties)
     {
@@ -498,7 +498,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         return keys;
     }
 
-    private static bool IsCandidateProperty(IPropertySymbol property) =>
+    internal static bool IsCandidateProperty(IPropertySymbol property) =>
         property.DeclaredAccessibility == Accessibility.Public
         && !property.IsStatic
         && !property.IsIndexer;
@@ -528,7 +528,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         || (type.IsValueType
             && type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
 
-    private static bool IsNavigation(IPropertySymbol property)
+    internal static bool IsNavigation(IPropertySymbol property)
     {
         var type = property.Type;
 
@@ -558,13 +558,13 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             && named.SpecialType != SpecialType.System_String;
     }
 
-    private static bool HasAttribute(IPropertySymbol property, string attributeName) =>
+    internal static bool HasAttribute(IPropertySymbol property, string attributeName) =>
         property.GetAttributes().Any(attribute => IsAttribute(attribute, attributeName));
 
-    private static bool IsAttribute(AttributeData attribute, string attributeName) =>
+    internal static bool IsAttribute(AttributeData attribute, string attributeName) =>
         attribute.AttributeClass?.ToDisplayString() == attributeName;
 
-    private static bool IsDatabaseGenerated(IPropertySymbol property, int option)
+    internal static bool IsDatabaseGenerated(IPropertySymbol property, int option)
     {
         foreach (var attribute in property.GetAttributes())
         {
@@ -730,7 +730,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         return "(" + FormatType(enumType, compilation, makeNullable: false) + ")" + numericValue;
     }
 
-    private static string FormatType(ITypeSymbol type, Compilation compilation, bool makeNullable)
+    internal static string FormatType(ITypeSymbol type, Compilation compilation, bool makeNullable)
     {
         if (makeNullable)
         {
@@ -815,10 +815,10 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             + " })) { yield return result; }");
     }
 
-    private static string EscapeIdentifier(string name) =>
+    internal static string EscapeIdentifier(string name) =>
         SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
 
-    private static string SanitizeHintName(string value)
+    internal static string SanitizeHintName(string value)
     {
         var builder = new StringBuilder(value.Length);
 

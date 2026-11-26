@@ -41,3 +41,16 @@ public sealed class DbUpdatedAtAttribute : Attribute
 public sealed class DbDeletedAtAttribute : Attribute
 {
 }
+
+/// <summary>Generates a PATCH controller for the annotated entity.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class PatchableEndpointAttribute(Type dbContextType, string route) : Attribute
+{
+    public Type DbContextType { get; } = dbContextType;
+
+    public string Route { get; } = route;
+
+    public string? ControllerName { get; set; }
+
+    public string? Namespace { get; set; }
+}

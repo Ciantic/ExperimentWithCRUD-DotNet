@@ -1,5 +1,6 @@
 using Common.Serialization;
 using InvoiceService;
+using InvoiceService.Controllers;
 using InvoiceService.Persistence;
 using Microsoft.EntityFrameworkCore;
 using MockData;
@@ -47,6 +48,14 @@ public static class Program
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
 
+        builder.Services
+            .AddControllers()
+            .AddApplicationPart(typeof(InvoicePatchController).Assembly)
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.TypeInfoResolver = CommonJsonOptions.Default.TypeInfoResolver;
+            });
+
         var app = builder.Build();
 
         if (showSchema)
@@ -70,6 +79,7 @@ public static class Program
             useTestDatabase ? "a disposable PgTestServer database" : "the configured PostgreSQL database");
 
         app.MapGet("/", () => "Hello World!");
+        app.MapControllers();
 
         await app.RunAsync();
 

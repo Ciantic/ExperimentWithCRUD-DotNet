@@ -8,3 +8,10 @@ DBC003 | Common.SourceGenerator | Error | Entity has multiple versions
 DBC004 | Common.SourceGenerator | Error | Entity has multiple tenants
 DBC005 | Common.SourceGenerator | Error | Tenant property must be non-nullable
 DBC006 | Common.SourceGenerator | Error | Generic entities are not supported
+DBE001 | Common.SourceGenerator | Error | Patch endpoint requires a patchable entity
+DBE002 | Common.SourceGenerator | Error | Patch endpoint requires a DbContext
+DBE003 | Common.SourceGenerator | Error | Patch endpoint requires a route
+DBE004 | Common.SourceGenerator | Error | Patch endpoint requires a single key
+DBE005 | Common.SourceGenerator | Error | Patch endpoint requires a tenant
+DBE006 | Common.SourceGenerator | Error | Patch endpoint requires a version
+DBE007 | Common.SourceGenerator | Error | Patch endpoint does not support generic entities

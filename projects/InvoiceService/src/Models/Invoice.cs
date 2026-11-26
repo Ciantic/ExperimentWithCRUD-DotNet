@@ -15,6 +15,7 @@ namespace InvoiceService.Models;
 [Index(nameof(CustomerId))]
 [DbPatchable]
 [DbInsertable]
+[PatchableEndpoint(typeof(InvoiceDbContext), "api/invoices")]
 public sealed record Invoice
 {
     [Key]

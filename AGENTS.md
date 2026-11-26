@@ -23,6 +23,7 @@
 - Attributes live in `Common/src/Attributes`; generator code lives in `projects/Common.SourceGenerator/src`.
 - `InvoiceService` and `UserService` reference the generator as an analyzer.
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
+- `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
 - Generated files are normally kept in memory by the compiler.
 - To inspect generated source as files, build with:
   `dotnet build projects/InvoiceService/InvoiceService.csproj -p:EmitCompilerGeneratedFiles=true --no-incremental`
