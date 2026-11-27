@@ -33,6 +33,23 @@ public sealed class InvoiceServiceRegistrationTests
     }
 
     [Fact]
+    public void AddInvoiceServiceAppliesTheSharedJsonOptionsToTheControllers()
+    {
+        var services = new ServiceCollection();
+
+        services.AddInvoiceService<TestInvoiceDbContext>();
+
+        using var provider = services.BuildServiceProvider();
+        var options = provider
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>>()
+            .Value
+            .JsonSerializerOptions;
+
+        Assert.True(options.RespectNullableAnnotations);
+        Assert.Same(Common.Serialization.CommonJsonOptions.Default.TypeInfoResolver, options.TypeInfoResolver);
+    }
+
+    [Fact]
     public void AddInvoiceServiceRegistersTheInvoiceTriggersAsASchemaScript()
     {
         var services = new ServiceCollection();

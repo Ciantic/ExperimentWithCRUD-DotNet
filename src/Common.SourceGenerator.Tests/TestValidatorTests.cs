@@ -47,8 +47,23 @@ public sealed class TestValidatorTests
     }
 
     [Fact]
-    public void PatchRejectsNullForNonNullableReferenceProperties()
+    public void InsertRejectsNullForNonNullableReferenceProperties()
     {
+        var insert = new NonNullableInsertEntityInsert
+        {
+            Id = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            Name = null!,
+        };
+
+        var results = Validate(insert);
+        Assert.Contains(
+            results,
+            result => result.MemberNames.Contains(nameof(NonNullableInsertEntityInsert.Name)));
+    }
+
+    [Fact]
+    public void PatchRejectsNullForNonNullableReferenceProperties()    {
         var patch = new NonNullablePatchEntityPatch
         {
             Id = Guid.NewGuid(),

@@ -28,8 +28,7 @@ public static class InvoiceServiceCollectionExtensions
         services
             .AddControllers()
             .AddApplicationPart(typeof(IInvoiceDbContext).Assembly)
-            .AddJsonOptions(options =>
-                options.JsonSerializerOptions.TypeInfoResolver = CommonJsonOptions.Default.TypeInfoResolver);
+            .AddJsonOptions(options => CommonJsonOptions.ApplyTo(options.JsonSerializerOptions));
 
         return services;
     }

@@ -22,10 +22,8 @@ public sealed record Seller
     [DbTenant]
     public required TenantId TenantId { get; init; }
 
-    [Required]
     public required string Name { get; init; }
 
-    [Required]
     public required string BusinessId { get; init; }
 
     public string? EInvoiceAddress { get; init; }

@@ -180,9 +180,10 @@ public sealed class GeneratorOutputTests
                 .Select(source => source.SourceText.ToString()));
 
         Assert.Contains("public sealed partial record TaggableInsert", generated, StringComparison.Ordinal);
-        // A collection of scalars is a primitive collection column, not a navigation.
+        // A collection of scalars is a primitive collection column, not a navigation. It is
+        // optional because it defaults to an empty collection.
         Assert.Contains(
-            "public required global::System.Collections.Generic.List<string> Tags",
+            "public global::System.Collections.Generic.List<string> Tags { get; init; } = [];",
             generated,
             StringComparison.Ordinal);
         // A collection of entities is still a navigation and stays off the contract.

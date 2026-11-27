@@ -22,16 +22,12 @@ public sealed record Customer
     [DbTenant]
     public required TenantId TenantId { get; init; }
 
-    [Required]
     public required string Name { get; init; }
 
-    [Required]
     public required EmailAddress Email { get; init; }
 
-    [Required]
     public required string Address { get; init; }
 
-    [Required]
     public required string BusinessId { get; init; }
 
     public string? EInvoiceAddress { get; init; }

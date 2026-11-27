@@ -12,7 +12,6 @@ public sealed record Tenant
     [Key]
     public required TenantId Id { get; init; }
 
-    [Required]
     public required string Name { get; init; }
 }
 

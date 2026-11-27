@@ -239,6 +239,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     required: !makeNullable,
                     present: false,
                     attributes: insertAttributes);
+                AddInsertRequiredValidation(validations, property, isPatch);
                 continue;
             }
 
@@ -267,6 +268,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     required: true,
                     present: false,
                     attributes: insertAttributes);
+                AddInsertRequiredValidation(validations, property, isPatch);
                 continue;
             }
 
@@ -344,13 +346,16 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             else
             {
                 var required = IsRequiredForInsert(property);
+                var emptyWhenOmitted = IsNonEmptyableCollection(property);
                 AddProperty(
                     properties,
                     property,
                     FormatType(property.Type, compilation, makeNullable: !required),
-                    required: required,
+                    required: required && !emptyWhenOmitted,
                     present: false,
-                    attributes: insertAttributes);
+                    attributes: insertAttributes,
+                    initializer: emptyWhenOmitted ? "[]" : null);
+                AddRequiredValidation(validations, property);
             }
         }
 
@@ -644,6 +649,17 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             && type is not INamedTypeSymbol { IsGenericType: true }
             && type.TypeKind != TypeKind.Error);
 
+    /// <summary>
+    /// A non-nullable primitive collection column can be omitted from an insert payload and
+    /// default to an empty collection. An explicit null still fails validation.
+    /// </summary>
+    private static bool IsNonEmptyableCollection(IPropertySymbol property) =>
+        property.Type.SpecialType != SpecialType.System_String
+        && property.Type.NullableAnnotation == NullableAnnotation.NotAnnotated
+        && !IsNavigation(property)
+        && TryGetEnumerableElementType(property.Type, out var elementType)
+        && IsPrimitiveElement(elementType);
+
     internal static bool HasAttribute(IPropertySymbol property, string attributeName) =>
         property.GetAttributes().Any(attribute => IsAttribute(attribute, attributeName));
 
@@ -847,7 +863,8 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         string type,
         bool required,
         bool present,
-        IEnumerable<string>? attributes = null)
+        IEnumerable<string>? attributes = null,
+        string? initializer = null)
     {
         var declaration = new StringBuilder();
 
@@ -874,6 +891,10 @@ public sealed class DbContractGenerator : IIncrementalGenerator
         if (present)
         {
             declaration.Append(" = new global::Common.Absent();");
+        }
+        else if (initializer is not null)
+        {
+            declaration.Append(" = ").Append(initializer).Append(';');
         }
 
         properties.Add(declaration.ToString());
@@ -936,6 +957,45 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             + ", nameof("
             + name
             + "))) { yield return result; }");
+    }
+
+    /// <summary>
+    /// Insert contracts carry values directly rather than through <c>Present&lt;T&gt;</c>, so a
+    /// non-nullable reference member needs an explicit null check: nullability is erased at
+    /// runtime and <c>required</c> only rejects a missing member.
+    /// </summary>
+    private static void AddInsertRequiredValidation(
+        ImmutableArray<string>.Builder validations,
+        IPropertySymbol property,
+        bool isPatch)
+    {
+        if (!isPatch)
+        {
+            AddRequiredValidation(validations, property);
+        }
+    }
+
+    private static void AddRequiredValidation(
+        ImmutableArray<string>.Builder validations,
+        IPropertySymbol property)
+    {
+        if (property.Type.IsValueType
+            || property.Type.NullableAnnotation != NullableAnnotation.NotAnnotated
+            || !IsRequiredForInsert(property)
+            || HasAttribute(property, RequiredAttributeName))
+        {
+            return;
+        }
+
+        var name = EscapeIdentifier(property.Name);
+        validations.Add(
+            "        if ("
+            + name
+            + " is null) { yield return new global::System.ComponentModel.DataAnnotations.ValidationResult("
+            + SymbolDisplay.FormatLiteral("The " + property.Name + " field is required.", quote: true)
+            + ", new[] { nameof("
+            + name
+            + ") }); }");
     }
 
     internal static string EscapeIdentifier(string name) =>
