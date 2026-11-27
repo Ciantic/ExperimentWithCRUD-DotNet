@@ -206,6 +206,7 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
             ? null
             : DbContractGenerator.EscapeIdentifier(versionProperty.Name);
         var entityName = type.Name;
+        var permission = EndpointPermissions.For(entityName, EndpointPermissions.InsertAction);
 
         // The insert contract makes a store-generated key optional. Some ID types
         // also expose a New() factory, so use it to create the key client-side.
@@ -229,12 +230,16 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
         source.AppendLine("using System.Linq;");
         source.AppendLine("using System.Threading;");
         source.AppendLine("using System.Threading.Tasks;");
+        source.AppendLine("using Microsoft.AspNetCore.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Mvc;");
         source.AppendLine("using Microsoft.EntityFrameworkCore;");
         source.AppendLine();
         source.Append("namespace ").Append(@namespace).AppendLine(";");
         source.AppendLine();
         source.Append("[ApiController]").AppendLine();
+        source.Append("[Authorize(Policy = ")
+            .Append(SymbolDisplay.FormatLiteral(permission, quote: true))
+            .AppendLine(")]");
         source.Append("[Route(").Append(SymbolDisplay.FormatLiteral(route, quote: true)).AppendLine(")]");
         source.Append("public sealed class ").Append(controllerName).Append('(').Append(dbContextTypeName).AppendLine(" dbContext) : ControllerBase");
         source.AppendLine("{");

@@ -1,5 +1,7 @@
+using Common.Authorization;
 using InvoiceService.Models;
 using InvoiceService.Primitives;
+using Microsoft.AspNetCore.Identity;
 using UserService.Models;
 
 namespace MockData;
@@ -9,6 +11,8 @@ public sealed record MockDataSet
     public required Tenant[] Tenants { get; init; }
 
     public required User[] Users { get; init; }
+
+    public required IdentityUserClaim<Guid>[] UserClaims { get; init; }
 
     public required Membership[] Memberships { get; init; }
 
@@ -38,6 +42,8 @@ public static class MockDataFactory
             NormalizedEmail = "ALICE@ACME.TEST",
             EmailConfirmed = true,
             DisplayName = "Alice",
+            SecurityStamp = Guid.CreateVersion7().ToString(),
+            ConcurrencyStamp = Guid.CreateVersion7().ToString(),
         };
 
         var bob = new User
@@ -49,6 +55,17 @@ public static class MockDataFactory
             NormalizedEmail = "BOB@ACME.TEST",
             EmailConfirmed = true,
             DisplayName = "Bob",
+            SecurityStamp = Guid.CreateVersion7().ToString(),
+            ConcurrencyStamp = Guid.CreateVersion7().ToString(),
+        };
+
+        // Permissions are global user claims, not tenant memberships. Alice can
+        // manage invoices; Bob can only patch them.
+        var userClaims = new List<IdentityUserClaim<Guid>>
+        {
+            CreatePermissionClaim(alice.Id, Permissions.Patch<Invoice>()),
+            CreatePermissionClaim(alice.Id, Permissions.Insert<Invoice>()),
+            CreatePermissionClaim(bob.Id, Permissions.Patch<Invoice>()),
         };
 
         var seller = new Seller
@@ -172,6 +189,7 @@ public static class MockDataFactory
         {
             Tenants = [acme, globex],
             Users = [alice, bob],
+            UserClaims = [.. userClaims],
             Memberships =
             [
                 new Membership { UserId = alice.Id, TenantId = acme.Id },
@@ -183,4 +201,12 @@ public static class MockDataFactory
             Invoices = [firstInvoice, secondInvoice],
         };
     }
+
+    private static IdentityUserClaim<Guid> CreatePermissionClaim(Guid userId, string permission) =>
+        new()
+        {
+            UserId = userId,
+            ClaimType = Permissions.ClaimType,
+            ClaimValue = permission,
+        };
 }

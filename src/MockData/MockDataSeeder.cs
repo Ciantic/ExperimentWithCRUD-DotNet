@@ -18,6 +18,7 @@ public static class MockDataSeeder
 
         users.Tenants.AddRange(data.Tenants);
         users.Users.AddRange(data.Users);
+        users.UserClaims.AddRange(data.UserClaims);
         users.Memberships.AddRange(data.Memberships);
 
         await users.SaveChangesAsync(cancellationToken);

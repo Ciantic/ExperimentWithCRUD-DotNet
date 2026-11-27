@@ -50,6 +50,15 @@ public static class Program
         // AppDbContext covers both models; expose it under the contracts consumers ask for.
         builder.Services.AddScoped<UserDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
+        // Identity services make the seeded users and their permission claims
+        // available to the development authentication handler. The host still
+        // chooses which permission claims a user receives.
+        builder.Services.AddUserService<AppDbContext>();
+        builder.Services.AddDevelopmentUserAuthentication();
+
+        // Generated endpoints declare {entity}:patch and {entity}:insert policies.
+        builder.Services.AddPermissionAuthorization();
+
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
 
@@ -75,6 +84,9 @@ public static class Program
         Log.UsingDatabase(
             app.Logger,
             useTestDatabase ? "a disposable PgTestServer database" : "the configured PostgreSQL database");
+
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         app.MapGet("/", () => "Hello World!");
         app.MapControllers();

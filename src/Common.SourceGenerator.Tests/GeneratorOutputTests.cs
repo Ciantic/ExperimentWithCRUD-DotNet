@@ -57,6 +57,7 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SamplePatchController", generated, StringComparison.Ordinal);
         Assert.Contains("[Route(\"api/samples\")]", generated, StringComparison.Ordinal);
+        Assert.Contains("[Authorize(Policy = \"sample:patch\")]", generated, StringComparison.Ordinal);
         Assert.Contains(
             "SetIfPresent(setters, invoice => invoice.Name, patch.Name);",
             generated,
@@ -84,6 +85,7 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SampleInsertController", generated, StringComparison.Ordinal);
         Assert.Contains("[HttpPost]", generated, StringComparison.Ordinal);
+        Assert.Contains("[Authorize(Policy = \"sample:insert\")]", generated, StringComparison.Ordinal);
         Assert.Contains(
             "dbContext.Set<global::Sample.Sample>().AddRange(entities);",
             generated,

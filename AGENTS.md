@@ -10,10 +10,10 @@
 - Test projects are separate folders named `<Name>.Tests` (`src/Common.Tests/`, `src/InvoiceService.Tests/`, ...); no project has nested `src/` or `tests/` directories.
 
 ## Projects
-- `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, validation helpers, and `Persistence.SchemaCreationService` for SQL the EF model cannot express.
+- `Common` — shared serialization infrastructure, `Present<T>`, DB patch/insert attributes, validation helpers, permission authorization (`Authorization.Permissions`, dynamic policy provider), and `Persistence.SchemaCreationService` for SQL the EF model cannot express.
 - `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts.
 - `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`, registered as an `ISchemaScript` by `AddInvoiceService`. Ships no `DbContext`.
-- `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext` (unsealed, with a protected `DbContextOptions` constructor for derived hosts).
+- `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext` (unsealed, with a protected `DbContextOptions` constructor for derived hosts). `AddUserService<TContext>()` registers Identity for `User`/`Role` against the host context; `AddDevelopmentUserAuthentication()` adds the dev-only `X-User` handler.
 - `MockData` — seeds the user context and the invoicing model (`MockDataSeeder`).
 - `TestBackend` — minimal API host; `AppDbContext : UserDbContext, IInvoiceDbContext` maps the whole database.
 - `PgTestServer` — Podman-managed PostgreSQL shared by tests.
@@ -26,6 +26,7 @@
 - `[DbPatchable]` generates `{Entity}Patch`; `[DbInsertable]` generates `{Entity}Insert`.
 - `[PatchableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}PatchController` using `ExecuteUpdateAsync` with conditional setters, tenant/version filtering, and no entity fetch.
 - `[InsertableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
+- Generated endpoint controllers carry `[Authorize(Policy = "{entity}:patch")]` or `[Authorize(Policy = "{entity}:insert")]`, where `{entity}` is the lowercased entity type name (for example `invoicerow:patch`). `Common.Authorization.Permissions` mirrors the same convention; keep `EndpointPermissions` in the generator and `Permissions` in `Common` aligned.
 - Generated controllers resolve the context type from DI; it need not derive from `DbContext`. `InvoiceService` generated controllers take `IInvoiceDbContext`; the host registers `AddScoped<IInvoiceDbContext>(...)` pointing at the context that composes the invoicing model (see `TestBackend`).
 - `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
 - Generated files are always written to disk so they can be inspected and navigated.
@@ -55,6 +56,8 @@
 - `IInvoiceDbContext` declares the invoicing `DbSet` properties plus `Set<T>()`, `Database` and `SaveChangesAsync`, so a host context must declare the sets to compile; it also needs the model shim, which the compiler cannot enforce.
 - Schema objects EF Core does not model (trigger functions, triggers, views) are contributed with `services.AddSchemaCreation().AddScript(sql)` and installed by `Common.Persistence.SchemaCreationService`; `AddInvoiceService` already contributes the invoice triggers. The host calls `SchemaCreationService.EnsureCreatedAsync(appDb.Database)` after building the provider (`TestBackend` does this). Scripts run after the tables exist, ordered by `ISchemaScript.Order` and then registration order, and must be idempotent (`create or replace`) because they run on every call.
 - `UserService` owns `Tenant`/`TenantId` and `TenantConfiguration`; `InvoiceService` references it and applies the same configuration.
+- Permissions are global user claims of type `permission` (for example `invoice:patch`), not tenant-scoped. Hosts call `builder.Services.AddPermissionAuthorization()`; it replaces the policy provider so unregistered `{entity}:{action}` policies require the matching claim. Authentication and claim issuance stay host-owned.
+- Identity wiring lives in `UserService`: `AddUserService<TContext>()` registers `AddIdentityCore<User>().AddRoles<Role>().AddEntityFrameworkStores<TContext>()` where `TContext : UserDbContext`, and `AddDevelopmentUserAuthentication()` registers the dev-only `X-User` handler (never use it in production). `TestBackend` calls both, then seeds permission claims from `MockData`.
 - Keep `TestBackend` as `Program`/`Main` (no top-level statements) and use `[LoggerMessage]` logging (CA1848 is an error).
 
 ## Testing notes

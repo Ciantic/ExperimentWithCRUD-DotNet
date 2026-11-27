@@ -11,7 +11,7 @@ Directory.Build.props         Shared compiler, analysis and packaging settings
 Directory.Build.targets        Shared targets (emits source-generated files under obj/)
 Directory.Packages.props      Central Package Management (single source for NuGet versions)
 src/
-  Common/                     # shared serialization infrastructure
+  Common/                     # shared infrastructure, Present<T>, DB contracts, authorization
     Common.csproj
   Common.SourceGenerator/     # Roslyn generator for patch/insert contracts
     Common.SourceGenerator.csproj
@@ -83,6 +83,34 @@ per context. EF Core does not model triggers, so
 `Common.Persistence.ISchemaScript` by `AddInvoiceService`, and the host runs it
 through `SchemaCreationService` after the tables are created.
 
+## Authorization
+
+Generated PATCH and POST controllers require global, user-scoped permissions
+derived from the entity name: `[Authorize(Policy = "invoice:patch")]` and
+`[Authorize(Policy = "invoice:insert")]`. The entity name is lowercased, so
+`InvoiceRow` maps to `invoicerow:patch`.
+
+Permissions are ordinary claims with type `permission`. They are global to the
+user, not tenant-scoped. `builder.Services.AddPermissionAuthorization()` installs
+a policy provider that turns an unregistered `{entity}:{action}` policy name into
+a requirement for that claim, so a new endpoint does not need a registered
+policy. The host still owns authentication and decides which claims the user
+has. `Common.Authorization.Permissions` and `ClaimsPrincipal.HasPermission`
+provide the runtime helpers.
+
+Identity storage and the development authentication scheme come from
+`UserService`: `builder.Services.AddUserService<AppDbContext>()` registers
+Identity for `User`/`Role` against the host context, and
+`builder.Services.AddDevelopmentUserAuthentication()` adds the dev-only handler.
+`TestBackend` uses the latter: pass a seeded user name or id in the `X-User`
+header. Mock Alice has `invoice:patch` and `invoice:insert`; mock Bob has only
+`invoice:patch`.
+
+```bash
+curl -X PATCH http://localhost:5000/api/invoices \
+  -H 'Content-Type: application/json' -H 'X-User: bob@acme.test' -d '[]'
+```
+
 ## Running the backend
 
 ```bash
@@ -118,6 +146,7 @@ so tests are isolated even from database-wide APIs like EF Core's
 
 | Project | Description |
 | ------- | ----------- |
+| `Common` | Shared primitives, DB contract attributes, validation, schema scripts, and permission authorization. |
 | `InvoiceService` | Invoicing domain, EF model fragment, `IInvoiceDbContext`, and generated controllers. |
 | `MockData` | Mock data seeding for the invoicing and user services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
