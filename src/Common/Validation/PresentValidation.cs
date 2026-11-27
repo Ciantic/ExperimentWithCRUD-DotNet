@@ -10,12 +10,12 @@ public static class PresentValidation
         string memberName,
         IEnumerable<ValidationAttribute> attributes)
     {
-        if (value.Value is Absent or null)
+        if (value.Value is not Value<T> supplied)
         {
             yield break;
         }
 
-        object? suppliedValue = value.Value is Set<T> set ? set.Value : null;
+        object? suppliedValue = supplied.Content;
         var instance = suppliedValue ?? new object();
         var context = new ValidationContext(instance)
         {

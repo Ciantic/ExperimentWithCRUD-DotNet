@@ -37,13 +37,30 @@ public sealed class TestValidatorTests
             Id = Guid.NewGuid(),
             TenantId = Guid.NewGuid(),
             Version = 0,
-            Email = new Set<TestEmail?>(TestEmail.From("not-an-email")),
+            Email = new Value<TestEmail?>(TestEmail.From("not-an-email")),
         };
 
         var results = Validate(invalid);
         Assert.Contains(
             results,
             result => result.MemberNames.Contains(nameof(ValidatedEntityPatch.Email)));
+    }
+
+    [Fact]
+    public void PatchRejectsNullForNonNullableReferenceProperties()
+    {
+        var patch = new NonNullablePatchEntityPatch
+        {
+            Id = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            Version = 0,
+            Name = new Value<string>(null!),
+        };
+
+        var results = Validate(patch);
+        Assert.Contains(
+            results,
+            result => result.MemberNames.Contains(nameof(NonNullablePatchEntityPatch.Name)));
     }
 
     private static List<ValidationResult> Validate<T>(T value)

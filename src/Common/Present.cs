@@ -4,18 +4,14 @@ using Common.Serialization;
 namespace Common;
 
 /// <summary>Represents a value that was explicitly supplied.</summary>
-#pragma warning disable CA1716 // Set is the required name of this union case.
-public sealed record Set<T>(T Value);
-#pragma warning restore CA1716
+public sealed record Value<T>(T Content);
 
 /// <summary>Represents a value that was not supplied.</summary>
 public sealed record Absent;
 
-/// <summary>Represents a value that was explicitly supplied as null.</summary>
-public sealed record Null;
-
 /// <summary>
-/// Represents a supplied value, an absent value, or an explicitly supplied null.
+/// Represents a supplied value or an absent value. An explicitly supplied null is
+/// <c>Value&lt;T&gt;(null)</c> when <typeparamref name="T"/> is nullable.
 /// </summary>
 [JsonConverter(typeof(PresentJsonConverterFactory))]
-public union Present<T>(Set<T>, Absent, Null);
+public union Present<T>(Value<T>, Absent);

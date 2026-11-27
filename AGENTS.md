@@ -33,6 +33,7 @@
 - Rebuild the owning project after changing a generator or an attributed model to refresh the emitted `.g.cs` files.
 - Emitted files are under the root `obj/`, are gitignored, and are **not** tracked by the build, so `dotnet clean` leaves them behind; delete `obj/<Project>/<Configuration>` (or just its `generated` folder) to purge stale copies.
 - All generated Patch/Insert contracts implement `IValidatableObject`. Insert copies entity `ValidationAttribute`s and validates nested `IValidatableObject` value objects; Patch validates supplied `Present<T>` values through `Common.Validation.PresentValidation`, including nested `IValidatableObject` value objects.
+- `Present<T>` is a two-case union: `Absent` (not supplied) and `Value<T>` (supplied). An explicit null is `Value<T?>(null)`; there is no separate null case. JSON null for a non-nullable `T` is rejected (value types by the converter, reference types by generated validation, because reference nullability is erased at runtime).
 - `TestBackend` calls `builder.Services.AddValidation()`; .NET Minimal API validation then validates endpoint parameters, nested objects, and `IValidatableObject` implementations before handlers run. Use `DisableValidation()` only for deliberate exceptions.
 
 ## Commands

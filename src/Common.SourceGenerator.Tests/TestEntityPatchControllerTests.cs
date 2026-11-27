@@ -24,8 +24,8 @@ public sealed class TestEntityPatchControllerTests
                     Id = entity.Id,
                     TenantId = entity.TenantId,
                     Version = entity.Version,
-                    Name = new Set<string?>("XYZ789"),
-                    Quantity = new Set<int?>(42),
+                    Name = new Value<string?>("XYZ789"),
+                    Quantity = new Value<int?>(42),
                 },
             ],
             CancellationToken.None);
@@ -43,6 +43,36 @@ public sealed class TestEntityPatchControllerTests
     }
 
     [Fact]
+    public async Task PatchAsyncSetsExplicitlySuppliedNull()
+    {
+        await using var testContext = await CreateContextAsync();
+        var context = testContext.Context;
+        var entity = await SeedEntityAsync(context, "ABC123");
+
+        var controller = new TestEntityPatchController(context);
+        var result = await controller.PatchAsync(
+            [
+                new TestEntityPatch
+                {
+                    Id = entity.Id,
+                    TenantId = entity.TenantId,
+                    Version = entity.Version,
+                    Name = new Value<string?>(null),
+                },
+            ],
+            CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+
+        context.ChangeTracker.Clear();
+        var updated = await context.TestEntities
+            .AsNoTracking()
+            .SingleAsync(candidate => candidate.Id == entity.Id);
+
+        Assert.Null(updated.Name);
+    }
+
+    [Fact]
     public async Task PatchAsyncRejectsVersionConflict()
     {
         await using var testContext = await CreateContextAsync();
@@ -57,7 +87,7 @@ public sealed class TestEntityPatchControllerTests
                     Id = entity.Id,
                     TenantId = entity.TenantId,
                     Version = entity.Version + 1,
-                    Name = new Set<string?>("XYZ789"),
+                    Name = new Value<string?>("XYZ789"),
                 },
             ],
             CancellationToken.None);
@@ -87,7 +117,7 @@ public sealed class TestEntityPatchControllerTests
                     Id = entity.Id,
                     TenantId = Guid.NewGuid(),
                     Version = entity.Version,
-                    Name = new Set<string?>("XYZ789"),
+                    Name = new Value<string?>("XYZ789"),
                 },
             ],
             CancellationToken.None);

@@ -300,6 +300,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                     AddValidation(
                         validations,
                         property,
+                        compilation,
                         validationCreations,
                         IsValidatableValueObject(property.Type));
                 }
@@ -336,6 +337,7 @@ public sealed class DbContractGenerator : IIncrementalGenerator
                 AddValidation(
                     validations,
                     property,
+                    compilation,
                     validationCreations,
                     IsValidatableValueObject(property.Type));
             }
@@ -855,23 +857,47 @@ public sealed class DbContractGenerator : IIncrementalGenerator
     private static void AddValidation(
         ImmutableArray<string>.Builder validations,
         IPropertySymbol property,
+        Compilation compilation,
         string[] attributeCreations,
         bool validateValueObject)
     {
-        if (attributeCreations.Length == 0 && !validateValueObject)
+        if (attributeCreations.Length > 0 || validateValueObject)
+        {
+            var name = EscapeIdentifier(property.Name);
+            validations.Add(
+                "        foreach (var result in global::Common.Validation.PresentValidation.Validate("
+                + name
+                + ", nameof("
+                + name
+                + "), new global::System.ComponentModel.DataAnnotations.ValidationAttribute[] { "
+                + string.Join(", ", attributeCreations)
+                + " })) { yield return result; }");
+        }
+
+        // Reference-type nullability is erased at runtime, so the JSON converter cannot
+        // reject null for a non-nullable reference type; validate it here instead.
+        if (property.Type.IsValueType
+            || IsNullable(property.Type)
+            || HasAttribute(property, RequiredAttributeName))
         {
             return;
         }
 
-        var name = EscapeIdentifier(property.Name);
+        var propertyName = EscapeIdentifier(property.Name);
         validations.Add(
-            "        foreach (var result in global::Common.Validation.PresentValidation.Validate("
-            + name
-            + ", nameof("
-            + name
-            + "), new global::System.ComponentModel.DataAnnotations.ValidationAttribute[] { "
-            + string.Join(", ", attributeCreations)
-            + " })) { yield return result; }");
+            "        if ("
+            + propertyName
+            + ".Value is global::Common.Value<"
+            + FormatType(property.Type, compilation, makeNullable: false)
+            + "> "
+            + propertyName
+            + "Value && "
+            + propertyName
+            + "Value.Content is null) { yield return new global::System.ComponentModel.DataAnnotations.ValidationResult("
+            + SymbolDisplay.FormatLiteral("The " + property.Name + " field is required.", quote: true)
+            + ", new[] { nameof("
+            + propertyName
+            + ") }); }");
     }
 
     private static void AddValueObjectValidation(

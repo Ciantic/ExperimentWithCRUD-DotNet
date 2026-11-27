@@ -87,7 +87,7 @@ public sealed class DbContractGenerationTests
         Id = Guid.NewGuid(),
         TenantId = Guid.NewGuid(),
         Version = 0,
-        Name = new Set<string?>(name),
+        Name = new Value<string?>(name),
     };
 
     private static List<ValidationResult> Validate<T>(T patch)

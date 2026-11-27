@@ -20,29 +20,43 @@ public sealed class PresentJsonTests
     [Fact]
     public void SetPropertiesSerializeAndDeserializeAsTheirValue()
     {
-        var original = new Patch { Name = new Set<string>("Ada") };
+        var original = new Patch { Name = new Value<string?>("Ada") };
 
         var json = JsonSerializer.Serialize(original, CommonJsonOptions.Default);
         var deserialized = JsonSerializer.Deserialize<Patch>(json, CommonJsonOptions.Default);
 
         Assert.Contains("\"name\": \"Ada\"", json, StringComparison.Ordinal);
-        Assert.Equal("Ada", Assert.IsType<Set<string>>(deserialized!.Name.Value).Value);
+        Assert.Equal("Ada", Assert.IsType<Value<string>>(deserialized!.Name.Value).Content);
     }
 
     [Fact]
-    public void NullPropertiesSerializeAndDeserializeAsNull()
+    public void NullPropertiesSerializeAndDeserializeAsSetOfNull()
     {
-        var original = new Patch { Name = new Null() };
+        var original = new Patch { Name = new Value<string?>(null) };
 
         var json = JsonSerializer.Serialize(original, CommonJsonOptions.Default);
         var deserialized = JsonSerializer.Deserialize<Patch>(json, CommonJsonOptions.Default);
 
         Assert.Contains("\"name\": null", json, StringComparison.Ordinal);
-        Assert.IsType<Null>(deserialized!.Name.Value);
+        Assert.Null(Assert.IsType<Value<string?>>(deserialized!.Name.Value).Content);
+    }
+
+    [Fact]
+    public void NullIsRejectedForNonNullableValueTypes()
+    {
+        Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<ValuePatch>(
+                "{\"quantity\": null}",
+                CommonJsonOptions.Default));
     }
 
     private sealed record Patch
     {
-        public Present<string> Name { get; init; }
+        public Present<string?> Name { get; init; }
+    }
+
+    private sealed record ValuePatch
+    {
+        public Present<int> Quantity { get; init; }
     }
 }

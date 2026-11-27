@@ -29,11 +29,16 @@ internal sealed class PresentJsonConverter<T> : JsonConverter<Present<T>>
     {
         if (reader.TokenType == JsonTokenType.Null)
         {
-            return new Null();
+            if (default(T) is null)
+            {
+                return new Value<T>(default!);
+            }
+
+            throw new JsonException($"null is not a valid {typeof(T).Name} value.");
         }
 
         var value = JsonSerializer.Deserialize<T>(ref reader, options);
-        return new Set<T>(value!);
+        return new Value<T>(value!);
     }
 
     public override void Write(
@@ -43,11 +48,10 @@ internal sealed class PresentJsonConverter<T> : JsonConverter<Present<T>>
     {
         switch (value.Value)
         {
-            case Set<T> set:
-                JsonSerializer.Serialize(writer, set.Value, options);
+            case Value<T> supplied:
+                JsonSerializer.Serialize(writer, supplied.Content, options);
                 break;
             case Absent:
-            case Null:
             case null:
                 writer.WriteNullValue();
                 break;

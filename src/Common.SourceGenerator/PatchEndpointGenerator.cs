@@ -363,14 +363,9 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.Append("        Expression<Func<").Append(entityType).Append(", TProperty>> property,").AppendLine();
         source.AppendLine("        Present<TProperty> patch)");
         source.AppendLine("    {");
-        source.AppendLine("        switch (patch.Value)");
+        source.AppendLine("        if (patch.Value is Value<TProperty> value)");
         source.AppendLine("        {");
-        source.AppendLine("            case Set<TProperty> set:");
-        source.AppendLine("                setters.SetProperty(property, set.Value);");
-        source.AppendLine("                break;");
-        source.AppendLine("            case Null:");
-        source.AppendLine("                setters.SetProperty(property, default(TProperty)!);");
-        source.AppendLine("                break;");
+        source.AppendLine("            setters.SetProperty(property, value.Content);");
         source.AppendLine("        }");
         source.AppendLine("    }");
         source.AppendLine("}");
