@@ -61,7 +61,7 @@ public sealed class InvoiceModelTests
         await using var dataSource = await server.DatabaseAsync();
 
         var services = new ServiceCollection();
-        services.AddInvoiceService();
+        services.AddInvoiceService<TestInvoiceDbContext>();
         services.AddDbContext<TestInvoiceDbContext>(options =>
             options.UseNpgsql(dataSource, npgsql => npgsql.SetPostgresVersion(18, 0)));
 

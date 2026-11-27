@@ -13,7 +13,7 @@ public sealed class InvoiceServiceRegistrationTests
     {
         var services = new ServiceCollection();
 
-        services.AddInvoiceService();
+        services.AddInvoiceService<TestInvoiceDbContext>();
 
         Assert.DoesNotContain(services, descriptor => typeof(DbContext).IsAssignableFrom(descriptor.ServiceType));
     }
@@ -23,7 +23,7 @@ public sealed class InvoiceServiceRegistrationTests
     {
         var services = new ServiceCollection();
 
-        services.AddInvoiceService();
+        services.AddInvoiceService<TestInvoiceDbContext>();
 
         using var provider = services.BuildServiceProvider();
         var parts = provider.GetRequiredService<ApplicationPartManager>().ApplicationParts;
@@ -37,7 +37,7 @@ public sealed class InvoiceServiceRegistrationTests
     {
         var services = new ServiceCollection();
 
-        services.AddInvoiceService();
+        services.AddInvoiceService<TestInvoiceDbContext>();
 
         using var provider = services.BuildServiceProvider();
         var script = Assert.Single(provider.GetRequiredService<SchemaCreationService>().Scripts);

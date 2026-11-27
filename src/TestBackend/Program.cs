@@ -42,14 +42,13 @@ public static class Program
         // services contribute their scripts to it.
         builder.Services.AddSchemaCreation();
 
-        builder.Services.AddInvoiceService();
-
         builder.Services.AddDbContext<AppDbContext>(options =>
             Configure(options, testDatabase, connectionString));
 
+        builder.Services.AddInvoiceService<AppDbContext>();
+
         // AppDbContext covers both models; expose it under the contracts consumers ask for.
         builder.Services.AddScoped<UserDbContext>(sp => sp.GetRequiredService<AppDbContext>());
-        builder.Services.AddScoped<IInvoiceDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
