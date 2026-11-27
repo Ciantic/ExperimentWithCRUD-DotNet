@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Common.Authorization;
+using Common.Serialization;
 using UserService;
 using UserService.Authentication;
 using UserService.Authorization;
@@ -27,6 +28,9 @@ public static class UserServiceCollectionExtensions
             .AddIdentityCore<User>()
             .AddRoles<Role>()
             .AddEntityFrameworkStores<TContext>();
+
+        // The generated Insert contracts for the user model rely on the shared serializer policy.
+        services.AddCommonJson();
 
         services.TryAddScoped<ITenantPermissionService, TenantPermissionService<TContext>>();
         services.TryAddScoped<ITenantPermissionChecker, MembershipTenantPermissionChecker>();

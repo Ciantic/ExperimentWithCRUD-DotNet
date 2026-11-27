@@ -1,5 +1,9 @@
 using System.Text.Json;
 using Common.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using HttpJsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+using MvcJsonOptions = Microsoft.AspNetCore.Mvc.JsonOptions;
 
 namespace Common.Tests;
 
@@ -51,6 +55,18 @@ public sealed class CommonJsonOptionsTests
         Assert.True(options.RespectNullableAnnotations);
         Assert.Same(CommonJsonOptions.Default.TypeInfoResolver, options.TypeInfoResolver);
         Assert.False(options.WriteIndented);
+    }
+
+    [Fact]
+    public void AddCommonJsonAppliesThePolicyWithoutAControllerModule()
+    {
+        var services = new ServiceCollection();
+
+        services.AddCommonJson();
+
+        using var provider = services.BuildServiceProvider();
+        Assert.True(provider.GetRequiredService<IOptions<MvcJsonOptions>>().Value.JsonSerializerOptions.RespectNullableAnnotations);
+        Assert.True(provider.GetRequiredService<IOptions<HttpJsonOptions>>().Value.SerializerOptions.RespectNullableAnnotations);
     }
 
     private sealed record Contract

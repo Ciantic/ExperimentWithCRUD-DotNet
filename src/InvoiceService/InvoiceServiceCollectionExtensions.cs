@@ -2,6 +2,7 @@ using Common.Serialization;
 using InvoiceService;
 using InvoiceService.Persistence;
 
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -25,10 +26,15 @@ public static class InvoiceServiceCollectionExtensions
         services.AddSchemaCreation().AddScript(InvoiceTriggers.CreateSql);
         services.AddScoped<IInvoiceDbContext>(sp => sp.GetRequiredService<T>());
 
+        // The generated Insert/Patch contracts rely on the shared serializer policy.
+        services.AddCommonJson();
+
+        // The host owns AddControllers(); the module only contributes its assembly so the
+        // generated controllers are discovered when the host maps controllers.
         services
-            .AddControllers()
-            .AddApplicationPart(typeof(IInvoiceDbContext).Assembly)
-            .AddJsonOptions(options => CommonJsonOptions.ApplyTo(options.JsonSerializerOptions));
+            .AddMvcCore()
+            .ConfigureApplicationPartManager(parts =>
+                parts.ApplicationParts.Add(new AssemblyPart(typeof(IInvoiceDbContext).Assembly)));
 
         return services;
     }

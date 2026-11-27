@@ -19,7 +19,7 @@ public sealed class InvoiceServiceRegistrationTests
     }
 
     [Fact]
-    public void AddInvoiceServiceRegistersTheApiControllers()
+    public void AddInvoiceServiceContributesItsApplicationPart()
     {
         var services = new ServiceCollection();
 

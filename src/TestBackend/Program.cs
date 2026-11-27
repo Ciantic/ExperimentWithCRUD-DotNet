@@ -59,8 +59,13 @@ public static class Program
         // Generated endpoints declare {entity}:patch and {entity}:insert policies.
         builder.Services.AddPermissionAuthorization();
 
-        // Minimal API payloads share the same serializer rules as the MVC controllers.
-        builder.Services.ConfigureHttpJsonOptions(options => CommonJsonOptions.ApplyTo(options.SerializerOptions));
+        // Installed explicitly at the host boundary as well: the service modules register the
+        // same policy, but the host should not depend on a module being enabled for it.
+        builder.Services.AddCommonJson();
+
+        // Controller registration belongs to the host; service modules only contribute their
+        // application parts.
+        builder.Services.AddControllers();
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
