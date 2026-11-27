@@ -59,13 +59,13 @@ public static class MockDataFactory
             ConcurrencyStamp = Guid.CreateVersion7().ToString(),
         };
 
-        // Permissions are global user claims, not tenant memberships. Alice can
-        // manage invoices; Bob can only patch them.
+        // Global permissions are user claims and apply in every tenant. Alice is
+        // the global admin; Bob only gets tenant-scoped permissions through his
+        // memberships.
         var userClaims = new List<IdentityUserClaim<Guid>>
         {
             CreatePermissionClaim(alice.Id, Permissions.Patch<Invoice>()),
             CreatePermissionClaim(alice.Id, Permissions.Insert<Invoice>()),
-            CreatePermissionClaim(bob.Id, Permissions.Patch<Invoice>()),
         };
 
         var seller = new Seller
@@ -192,9 +192,26 @@ public static class MockDataFactory
             UserClaims = [.. userClaims],
             Memberships =
             [
-                new Membership { UserId = alice.Id, TenantId = acme.Id },
-                new Membership { UserId = bob.Id, TenantId = acme.Id },
-                new Membership { UserId = bob.Id, TenantId = globex.Id },
+                // Tenant permissions live on the membership, so the same user can
+                // hold different permissions in different tenants.
+                new Membership
+                {
+                    UserId = alice.Id,
+                    TenantId = acme.Id,
+                    Permissions = [Permissions.Patch<Invoice>(), Permissions.Insert<Invoice>()],
+                },
+                new Membership
+                {
+                    UserId = bob.Id,
+                    TenantId = acme.Id,
+                    Permissions = [Permissions.Patch<Invoice>()],
+                },
+                new Membership
+                {
+                    UserId = bob.Id,
+                    TenantId = globex.Id,
+                    Permissions = [Permissions.Insert<Invoice>()],
+                },
             ],
             Sellers = [seller],
             Customers = [customer],

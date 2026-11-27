@@ -598,26 +598,51 @@ public sealed class DbContractGenerator : IIncrementalGenerator
             return false;
         }
 
-        if (type.TypeKind == TypeKind.Array)
+        // A collection of scalars (for example List<string> or List<Guid>) maps
+        // to a primitive collection column, not a navigation.
+        if (TryGetEnumerableElementType(type, out var elementType))
         {
-            return true;
+            return !IsPrimitiveElement(elementType);
         }
 
-        if (type.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
-        {
-            return true;
-        }
-
-        if (type.AllInterfaces.Any(
-            implemented => implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T))
-        {
-            return true;
-        }
-
-        return type is INamedTypeSymbol named
-            && named.TypeKind == TypeKind.Class
-            && named.SpecialType != SpecialType.System_String;
+        return type is INamedTypeSymbol { TypeKind: TypeKind.Class };
     }
+
+    private static bool TryGetEnumerableElementType(ITypeSymbol type, out ITypeSymbol elementType)
+    {
+        if (type is IArrayTypeSymbol array)
+        {
+            elementType = array.ElementType;
+            return true;
+        }
+
+        if (type is INamedTypeSymbol named)
+        {
+            if (named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)
+            {
+                elementType = named.TypeArguments[0];
+                return true;
+            }
+
+            var enumerable = named.AllInterfaces.FirstOrDefault(implemented =>
+                implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
+
+            if (enumerable is not null)
+            {
+                elementType = enumerable.TypeArguments[0];
+                return true;
+            }
+        }
+
+        elementType = type;
+        return false;
+    }
+
+    private static bool IsPrimitiveElement(ITypeSymbol type) =>
+        type.SpecialType == SpecialType.System_String
+        || (type.IsValueType
+            && type is not INamedTypeSymbol { IsGenericType: true }
+            && type.TypeKind != TypeKind.Error);
 
     internal static bool HasAttribute(IPropertySymbol property, string attributeName) =>
         property.GetAttributes().Any(attribute => IsAttribute(attribute, attributeName));

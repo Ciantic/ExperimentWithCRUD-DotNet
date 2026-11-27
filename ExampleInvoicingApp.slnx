@@ -11,5 +11,6 @@
     <Project Path="src/PgTestServer.Tests/PgTestServer.Tests.csproj" />
     <Project Path="src/TestBackend/TestBackend.csproj" />
     <Project Path="src/UserService/UserService.csproj" />
+    <Project Path="src/UserService.Tests/UserService.Tests.csproj" />
   </Folder>
 </Solution>

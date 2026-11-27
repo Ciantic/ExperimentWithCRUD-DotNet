@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Common.Authorization;
 using UserService;
 using UserService.Authentication;
+using UserService.Authorization;
 using UserService.Models;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -24,6 +27,9 @@ public static class UserServiceCollectionExtensions
             .AddIdentityCore<User>()
             .AddRoles<Role>()
             .AddEntityFrameworkStores<TContext>();
+
+        services.TryAddScoped<ITenantPermissionService, TenantPermissionService<TContext>>();
+        services.TryAddScoped<ITenantPermissionChecker, MembershipTenantPermissionChecker>();
 
         return services;
     }

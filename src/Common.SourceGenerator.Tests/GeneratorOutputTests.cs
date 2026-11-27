@@ -57,7 +57,11 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SamplePatchController", generated, StringComparison.Ordinal);
         Assert.Contains("[Route(\"api/samples\")]", generated, StringComparison.Ordinal);
-        Assert.Contains("[Authorize(Policy = \"sample:patch\")]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "[TenantPermission(\"sample:patch\", TenantProperty = \"TenantId\")]",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains("[Authorize]", generated, StringComparison.Ordinal);
         Assert.Contains(
             "SetIfPresent(setters, invoice => invoice.Name, patch.Name);",
             generated,
@@ -85,7 +89,10 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SampleInsertController", generated, StringComparison.Ordinal);
         Assert.Contains("[HttpPost]", generated, StringComparison.Ordinal);
-        Assert.Contains("[Authorize(Policy = \"sample:insert\")]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "[TenantPermission(\"sample:insert\", TenantProperty = \"TenantId\")]",
+            generated,
+            StringComparison.Ordinal);
         Assert.Contains(
             "dbContext.Set<global::Sample.Sample>().AddRange(entities);",
             generated,
@@ -137,10 +144,55 @@ public sealed class GeneratorOutputTests
             StringComparison.Ordinal);
     }
 
-    private static GeneratorDriverRunResult RunGenerators()
+    [Fact]
+    public void InsertContractIncludesPrimitiveCollections()
+    {
+        const string Source = """
+            #nullable enable
+            using Common.Attributes;
+            using System;
+            using System.Collections.Generic;
+            using System.ComponentModel.DataAnnotations;
+
+            namespace Sample;
+
+            [DbInsertable]
+            public sealed record Taggable
+            {
+                [Key]
+                public required Guid Id { get; init; }
+
+                public List<string> Tags { get; init; } = [];
+
+                public List<Child> Children { get; init; } = [];
+            }
+
+            public sealed record Child
+            {
+                public required Guid Id { get; init; }
+            }
+            """;
+
+        var result = RunGenerators(Source);
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed partial record TaggableInsert", generated, StringComparison.Ordinal);
+        // A collection of scalars is a primitive collection column, not a navigation.
+        Assert.Contains(
+            "public required global::System.Collections.Generic.List<string> Tags",
+            generated,
+            StringComparison.Ordinal);
+        // A collection of entities is still a navigation and stays off the contract.
+        Assert.DoesNotContain("Children", generated, StringComparison.Ordinal);
+    }
+
+    private static GeneratorDriverRunResult RunGenerators(string? source = null)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-        var syntaxTree = CSharpSyntaxTree.ParseText(Source, parseOptions);
+        var syntaxTree = CSharpSyntaxTree.ParseText(source ?? Source, parseOptions);
 
         var references = new[]
         {

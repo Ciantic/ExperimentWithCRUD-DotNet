@@ -230,6 +230,7 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
         source.AppendLine("using System.Linq;");
         source.AppendLine("using System.Threading;");
         source.AppendLine("using System.Threading.Tasks;");
+        source.AppendLine("using Common.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Mvc;");
         source.AppendLine("using Microsoft.EntityFrameworkCore;");
@@ -237,8 +238,11 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
         source.Append("namespace ").Append(@namespace).AppendLine(";");
         source.AppendLine();
         source.Append("[ApiController]").AppendLine();
-        source.Append("[Authorize(Policy = ")
+        source.AppendLine("[Authorize]");
+        source.Append("[TenantPermission(")
             .Append(SymbolDisplay.FormatLiteral(permission, quote: true))
+            .Append(", TenantProperty = ")
+            .Append(SymbolDisplay.FormatLiteral(tenantProperty.Name, quote: true))
             .AppendLine(")]");
         source.Append("[Route(").Append(SymbolDisplay.FormatLiteral(route, quote: true)).AppendLine(")]");
         source.Append("public sealed class ").Append(controllerName).Append('(').Append(dbContextTypeName).AppendLine(" dbContext) : ControllerBase");

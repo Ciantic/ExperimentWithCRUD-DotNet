@@ -8,20 +8,28 @@ namespace Common.SourceGenerator.Tests;
 public sealed class EndpointAuthorizationTests
 {
     [Fact]
-    public void GeneratedPatchControllerRequiresThePatchPermission()
+    public void GeneratedPatchControllerRequiresAuthenticationAndThePatchPermission()
     {
-        var authorize = typeof(TestEntityPatchController).GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(typeof(TestEntityPatchController).GetCustomAttribute<AuthorizeAttribute>());
 
-        Assert.NotNull(authorize);
-        Assert.Equal(Permissions.Patch<TestEntity>(), authorize.Policy);
+        var tenantPermission = typeof(TestEntityPatchController)
+            .GetCustomAttribute<TenantPermissionAttribute>();
+
+        Assert.NotNull(tenantPermission);
+        Assert.Equal(Permissions.Patch<TestEntity>(), tenantPermission.Permission);
+        Assert.Equal("TenantId", tenantPermission.TenantProperty);
     }
 
     [Fact]
-    public void GeneratedInsertControllerRequiresTheInsertPermission()
+    public void GeneratedInsertControllerRequiresAuthenticationAndTheInsertPermission()
     {
-        var authorize = typeof(TestEntityInsertController).GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(typeof(TestEntityInsertController).GetCustomAttribute<AuthorizeAttribute>());
 
-        Assert.NotNull(authorize);
-        Assert.Equal(Permissions.Insert<TestEntity>(), authorize.Policy);
+        var tenantPermission = typeof(TestEntityInsertController)
+            .GetCustomAttribute<TenantPermissionAttribute>();
+
+        Assert.NotNull(tenantPermission);
+        Assert.Equal(Permissions.Insert<TestEntity>(), tenantPermission.Permission);
+        Assert.Equal("TenantId", tenantPermission.TenantProperty);
     }
 }

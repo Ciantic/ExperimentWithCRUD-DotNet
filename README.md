@@ -30,6 +30,7 @@ src/
     appsettings.json
   UserService/                # UserDbContext + models
     UserService.csproj
+  UserService.Tests/
 bin/<Project>/                # build output (gitignored)
 obj/<Project>/                # intermediate output (gitignored)
   <Configuration>/<TFM>/generated/   # source-generated code, kept for inspection
@@ -85,26 +86,82 @@ through `SchemaCreationService` after the tables are created.
 
 ## Authorization
 
-Generated PATCH and POST controllers require global, user-scoped permissions
-derived from the entity name: `[Authorize(Policy = "invoice:patch")]` and
-`[Authorize(Policy = "invoice:insert")]`. The entity name is lowercased, so
-`InvoiceRow` maps to `invoicerow:patch`.
+Generated PATCH and POST controllers declare the permission they need from the
+entity name (lowercased, so `InvoiceRow` becomes `invoicerow`):
 
-Permissions are ordinary claims with type `permission`. They are global to the
-user, not tenant-scoped. `builder.Services.AddPermissionAuthorization()` installs
-a policy provider that turns an unregistered `{entity}:{action}` policy name into
-a requirement for that claim, so a new endpoint does not need a registered
-policy. The host still owns authentication and decides which claims the user
-has. `Common.Authorization.Permissions` and `ClaimsPrincipal.HasPermission`
-provide the runtime helpers.
+```csharp
+[ApiController]
+[Authorize]
+[TenantPermission("invoice:patch", TenantProperty = "TenantId")]
+[Route("api/invoices")]
+public sealed class InvoicePatchController(...) : ControllerBase
+```
+
+The handler body stays untouched. `[Authorize]` requires an authenticated
+caller; `TenantPermissionAttribute` is an MVC action filter (it runs after model
+binding, so it sees the bound array) that authorizes each distinct tenant id in
+the request body:
+
+1. If the user has the global `permission` claim (`invoice:patch`), the request
+   is allowed in every tenant — the same permission value works for both scopes.
+2. Otherwise the `ITenantPermissionChecker` resolves the caller's
+   `Membership.Permissions` for each tenant; any tenant without the permission
+   returns `403`.
+3. An empty body or a tenant that cannot be determined is left to the handler
+   (which already returns `400` for an empty batch).
+
+Note that `[ApiController]` model validation runs before action filters, so a
+malformed body still returns `400` regardless of permissions.
+
+### Global-only permissions
+
+`[TenantPermission]` accepts either scope. To require a **global** permission
+(user claim only, no tenant fallback), annotate with a policy instead — the
+policy provider turns the name into a claim requirement:
+
+```csharp
+[ApiController]
+[Route("api/reports")]
+public sealed class ReportsController : ControllerBase
+{
+    [HttpGet]
+    [Authorize(Policy = "invoice:patch")]
+    public IActionResult Get() => Ok();
+}
+```
+
+Attribute arguments must be compile-time constants, so `Permissions.Patch<Invoice>()`
+cannot be used there; write the literal (or keep a `const string` next to the
+entity). Behavior: no `permission` claim → `403` from the policy; unauthenticated
+→ `401`. Tenant memberships do not satisfy it.
+
+Global permissions are ordinary claims of type `permission`.
+`builder.Services.AddPermissionAuthorization()` installs a policy provider that
+turns an unregistered `{entity}:{action}` policy name into a claim requirement,
+so extra policies need no registration. Authentication and claim issuance stay
+host-owned; `Common.Authorization.Permissions` and
+`ClaimsPrincipal.HasPermission` are the runtime helpers.
+
+Tenant-scoped permissions live on `Membership.Permissions`, a `text[]` column
+keyed by `(user, tenant)`. They use the same `{entity}:{action}` values but only
+apply inside that tenant, so one user can hold different permissions per tenant.
+`ITenantPermissionService` reads them directly:
+
+```csharp
+var allowed = await permissions.HasPermissionAsync(userId, tenantId, Permissions.Patch<Invoice>());
+```
 
 Identity storage and the development authentication scheme come from
 `UserService`: `builder.Services.AddUserService<AppDbContext>()` registers
-Identity for `User`/`Role` against the host context, and
-`builder.Services.AddDevelopmentUserAuthentication()` adds the dev-only handler.
-`TestBackend` uses the latter: pass a seeded user name or id in the `X-User`
-header. Mock Alice has `invoice:patch` and `invoice:insert`; mock Bob has only
-`invoice:patch`.
+Identity for `User`/`Role` against the host context (plus the tenant permission
+checker), and `builder.Services.AddDevelopmentUserAuthentication()` adds the
+dev-only handler. `TestBackend` uses the latter: pass a seeded user name or id in
+the `X-User` header. Mock Alice has the global `invoice:patch`/`invoice:insert`
+claims; mock Bob has only tenant permissions — `invoice:patch` in Acme and
+`invoice:insert` in Globex.
+
+See [docs/permissions.md](docs/permissions.md) for usage, granting permissions,
+and setup.
 
 ```bash
 curl -X PATCH http://localhost:5000/api/invoices \
@@ -151,4 +208,5 @@ so tests are isolated even from database-wide APIs like EF Core's
 | `MockData` | Mock data seeding for the invoicing and user services. |
 | `PgTestServer` | Test support library for a disposable PostgreSQL server. |
 | `TestBackend` | Minimal API host; `AppDbContext` composes the service model fragments. |
-| `UserService` | User and identity management (ASP.NET Core Identity). |
+| `UserService` | User and identity management (ASP.NET Core Identity), memberships with tenant permissions. |
+| `UserService.Tests` | User model mapping, membership permissions, and registration tests. |
