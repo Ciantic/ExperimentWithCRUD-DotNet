@@ -140,11 +140,14 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
 
         var controllerNamespace = GetNamedString(attribute, "Namespace")
             ?? (entityNamespace is null ? "Controllers" : entityNamespace + ".Controllers");
+        var operationId = GetNamedString(attribute, "OperationId")
+            ?? char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1) + "Query";
 
         var source = GenerateController(
             controllerNamespace,
             controllerName,
             route!,
+            operationId,
             type,
             entityNamespace,
             dbContextType!,
@@ -159,6 +162,7 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
         string controllerNamespace,
         string controllerName,
         string route,
+        string operationId,
         INamedTypeSymbol entityType,
         string? entityNamespace,
         INamedTypeSymbol dbContextType,
@@ -192,6 +196,7 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
         sb.AppendLine("using Microsoft.AspNetCore.Authorization;");
         sb.AppendLine("using Microsoft.AspNetCore.Http;");
         sb.AppendLine("using Microsoft.AspNetCore.Mvc;");
+        sb.AppendLine("using Microsoft.AspNetCore.Routing;");
         sb.AppendLine("using Microsoft.EntityFrameworkCore;");
         sb.AppendLine();
         sb.Append("namespace ").Append(controllerNamespace).AppendLine(";");
@@ -219,6 +224,7 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
             .Append('(').Append(dbContextFullType).AppendLine(" dbContext) : ControllerBase");
         sb.AppendLine("{");
         sb.AppendLine("    [HttpGet]");
+        sb.Append("    [EndpointName(").Append(SymbolDisplay.FormatLiteral(operationId, quote: true)).AppendLine(")]");
         sb.Append("    [ProducesResponseType<IReadOnlyList<").Append(projectionType).AppendLine(">>(StatusCodes.Status200OK)]");
         sb.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]");
         sb.AppendLine("    public async Task<IActionResult> QueryAsync(");

@@ -1,3 +1,4 @@
+using Common.Errors;
 using Common.Persistence;
 using Common.Serialization;
 using Common.TypeScript;
@@ -76,6 +77,7 @@ public static class Program
 
         // Enables built-in Minimal API validation (DataAnnotations + IValidatableObject).
         builder.Services.AddValidation();
+        builder.Services.AddApiExceptions();
 
         var app = builder.Build();
 
@@ -96,25 +98,35 @@ public static class Program
                 ?? CommonJsonOptions.Default;
 
             var emitter = new TypeScriptEmitter(jsonOptions);
-            var output = emitter.Emit(apiDescriptions);
+            var typesOutput = emitter.Emit(apiDescriptions);
+            var operationsOutput = emitter.EmitOperations(apiDescriptions);
 
-            var targetPath = emitTsIndex + 1 < args.Length && !args[emitTsIndex + 1].StartsWith('-')
+            var targetArg = emitTsIndex + 1 < args.Length && !args[emitTsIndex + 1].StartsWith('-')
                 ? args[emitTsIndex + 1]
                 : null;
 
-            if (targetPath is not null)
+            if (targetArg is not null)
             {
-                var directory = Path.GetDirectoryName(Path.GetFullPath(targetPath));
-                if (!string.IsNullOrEmpty(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
+                var fullTarget = Path.GetFullPath(targetArg);
+                var directory = fullTarget.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetDirectoryName(fullTarget)!
+                    : fullTarget;
 
-                await File.WriteAllTextAsync(targetPath, output);
+                Directory.CreateDirectory(directory);
+
+                var typesPath = fullTarget.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)
+                    ? fullTarget
+                    : Path.Combine(directory, "types.ts");
+                var operationsPath = Path.Combine(directory, "operations.ts");
+
+                await File.WriteAllTextAsync(typesPath, typesOutput);
+                await File.WriteAllTextAsync(operationsPath, operationsOutput);
             }
             else
             {
-                await Console.Out.WriteAsync(output);
+                await Console.Out.WriteAsync(typesOutput);
+                await Console.Out.WriteLineAsync();
+                await Console.Out.WriteAsync(operationsOutput);
             }
 
             return;
@@ -133,6 +145,7 @@ public static class Program
 
         app.UseAuthentication();
         app.UseBatching();
+        app.UseExceptionHandler();
         app.UseRouting();
         app.UseAuthorization();
 

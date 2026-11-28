@@ -127,6 +127,8 @@ public sealed class PatchableEndpointAttribute(Type dbContextType, string route)
     public string? ControllerName { get; set; }
 
     public string? Namespace { get; set; }
+
+    public string? OperationId { get; set; }
 }
 
 /// <summary>Generates a POST controller for the annotated entity.</summary>
@@ -140,6 +142,8 @@ public sealed class InsertableEndpointAttribute(Type dbContextType, string route
     public string? ControllerName { get; set; }
 
     public string? Namespace { get; set; }
+
+    public string? OperationId { get; set; }
 }
 
 /// <summary>Generates a GET query controller for the annotated entity.</summary>
@@ -153,6 +157,8 @@ public sealed class QueryableEndpointAttribute(Type dbContextType, string route)
     public string? ControllerName { get; set; }
 
     public string? Namespace { get; set; }
+
+    public string? OperationId { get; set; }
 
     public int DefaultLimit { get; set; } = Common.Query.QueryDefaults.DefaultLimit;
 

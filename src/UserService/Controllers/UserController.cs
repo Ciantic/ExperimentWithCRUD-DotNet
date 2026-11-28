@@ -1,9 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using Common.Authorization;
+using Common.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using UserService.Models;
 
@@ -19,11 +21,18 @@ public sealed class UserController(
     /// <summary>Authenticates a user with username and password and issues an auth cookie.</summary>
     [AllowAnonymous]
     [HttpPost("login")]
+    [EndpointName("userLogin")]
+    [Throws<AlreadyLoggedInException>]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> LoginAsync([FromBody] LoginRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            throw new AlreadyLoggedInException();
+        }
 
         var result = await signInManager.PasswordSignInAsync(
             request.Username,
@@ -37,6 +46,7 @@ public sealed class UserController(
     /// <summary>Signs out the current user and clears the auth cookie.</summary>
     [Authorize]
     [HttpPost("logout")]
+    [EndpointName("userLogout")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> LogoutAsync()
     {
@@ -47,6 +57,7 @@ public sealed class UserController(
     /// <summary>Returns the currently authenticated user.</summary>
     [Authorize]
     [HttpGet("me")]
+    [EndpointName("userMe")]
     [ProducesResponseType<LoggedInUserResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> GetLoggedInUserAsync(CancellationToken cancellationToken)
@@ -119,3 +130,7 @@ public sealed record LoginRequest
 
     public bool RememberMe { get; init; }
 }
+
+/// <summary>Thrown when an authenticated user attempts to log in again.</summary>
+public sealed class AlreadyLoggedInException()
+    : ApiException(StatusCodes.Status409Conflict, "already_logged_in", "User is already logged in.");

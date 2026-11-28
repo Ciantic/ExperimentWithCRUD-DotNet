@@ -196,6 +196,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
             route!,
             controllerName,
             GetNamedString(attribute, "Namespace") ?? type.ContainingAssembly.Name + ".Controllers",
+            GetNamedString(attribute, "OperationId") ?? char.ToLowerInvariant(type.Name[0]) + type.Name.Substring(1) + "Patch",
             keyProperty!,
             tenantProperty!,
             versionProperty!,
@@ -211,6 +212,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         string route,
         string controllerName,
         string @namespace,
+        string operationId,
         IPropertySymbol keyProperty,
         IPropertySymbol tenantProperty,
         IPropertySymbol versionProperty,
@@ -242,6 +244,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.AppendLine("using Microsoft.AspNetCore.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Http;");
         source.AppendLine("using Microsoft.AspNetCore.Mvc;");
+        source.AppendLine("using Microsoft.AspNetCore.Routing;");
         source.AppendLine("using Microsoft.EntityFrameworkCore;");
         source.AppendLine("using Microsoft.EntityFrameworkCore.Query;");
         source.AppendLine();
@@ -258,6 +261,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.Append("public sealed class ").Append(controllerName).Append('(').Append(dbContextTypeName).AppendLine(" dbContext) : ControllerBase");
         source.AppendLine("{");
         source.AppendLine("    [HttpPatch]");
+        source.Append("    [EndpointName(").Append(SymbolDisplay.FormatLiteral(operationId, quote: true)).AppendLine(")]");
         source.AppendLine("    [ProducesResponseType(StatusCodes.Status204NoContent)]");
         source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]");
         source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]");

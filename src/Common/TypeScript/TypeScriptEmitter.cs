@@ -4,11 +4,16 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Common.Batching;
+using Common.Errors;
 using Common.Query;
 using Common.Serialization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Routing;
 
 namespace Common.TypeScript;
 
@@ -112,6 +117,211 @@ public sealed class TypeScriptEmitter
         }
         header.AppendLine();
         header.Append(body);
+
+        return header.ToString().TrimEnd() + Environment.NewLine;
+    }
+
+    public string EmitOperations(IApiDescriptionGroupCollectionProvider apiDescriptions)
+    {
+        ArgumentNullException.ThrowIfNull(apiDescriptions);
+
+        var descriptions = apiDescriptions.ApiDescriptionGroups.Items
+            .SelectMany(group => group.Items)
+            .Where(api => !IsBatchController(api))
+            .OrderBy(d => d.RelativePath, StringComparer.Ordinal)
+            .ThenBy(d => d.HttpMethod, StringComparer.Ordinal)
+            .ToArray();
+
+        // Ensure _typeNames is populated for all referenced types.
+        foreach (var api in descriptions)
+        {
+            foreach (var param in api.ParameterDescriptions)
+            {
+                if ((IsQueryPayloadBinder(param) || param.Source == BindingSource.Body) && param.Type is not null)
+                {
+                    RegisterType(param.Type);
+                }
+            }
+
+            foreach (var response in api.SupportedResponseTypes)
+            {
+                if (response.Type is not null && response.Type != typeof(void))
+                {
+                    RegisterType(response.Type);
+                }
+            }
+        }
+
+        RegisterType(typeof(ProblemDetails));
+        RegisterType(typeof(ValidationProblemDetails));
+
+        var customErrors = new Dictionary<Type, (string Name, int StatusCode, string Code)>();
+        var builtinErrorsUsed = new HashSet<string>(StringComparer.Ordinal);
+        var typeImports = new HashSet<string>(StringComparer.Ordinal) { "ProblemDetails" };
+        var schemaImports = new HashSet<string>(StringComparer.Ordinal);
+
+        var sb = new StringBuilder();
+
+        // First pass: collect custom exception classes from [Throws<T>].
+        foreach (var api in descriptions)
+        {
+            foreach (var throws in api.ActionDescriptor.EndpointMetadata.OfType<IThrowsMetadata>())
+            {
+                if (!customErrors.ContainsKey(throws.ExceptionType))
+                {
+                    var (statusCode, code) = ResolveApiExceptionMetadata(throws.ExceptionType);
+                    var errorClassName = ToErrorClassName(throws.ExceptionType.Name);
+                    customErrors[throws.ExceptionType] = (errorClassName, statusCode, code);
+                }
+            }
+        }
+
+        foreach (var (_, info) in customErrors.OrderBy(kvp => kvp.Value.Name, StringComparer.Ordinal))
+        {
+            sb.Append("export class ").Append(info.Name)
+                .Append(" extends ApiError<").Append(info.StatusCode).AppendLine(", ProblemDetails> {");
+            sb.Append("  readonly status = ").Append(info.StatusCode).AppendLine(" as const;");
+            sb.Append("  readonly code = ").Append(JsonSerializer.Serialize(info.Code)).AppendLine(" as const;");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        foreach (var api in descriptions)
+        {
+            var operationId = ResolveOperationId(api);
+            var method = (api.HttpMethod ?? "GET").ToUpperInvariant();
+            var path = "/" + (api.RelativePath ?? string.Empty).TrimStart('/');
+
+            var queryParam = api.ParameterDescriptions.FirstOrDefault(IsQueryPayloadBinder);
+            var bodyParam = api.ParameterDescriptions.FirstOrDefault(p => p.Source == BindingSource.Body);
+
+            var successResponse = api.SupportedResponseTypes
+                .Where(r => r.StatusCode is >= 200 and < 300)
+                .OrderBy(r => r.StatusCode)
+                .FirstOrDefault();
+
+            var hasResponseBody = successResponse?.Type is not null && successResponse.Type != typeof(void);
+            var resTsType = hasResponseBody ? ToTsType(successResponse!.Type!, false) : "void";
+            var resZodSchema = hasResponseBody ? ToZodSchema(successResponse!.Type!, false, false) : "z.void()";
+
+            if (hasResponseBody)
+            {
+                CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
+            }
+
+            var errorTypes = new List<string>();
+            var errorMatchers = new List<string>();
+
+            foreach (var throws in api.ActionDescriptor.EndpointMetadata.OfType<IThrowsMetadata>())
+            {
+                var (errorClassName, statusCode, code) = customErrors[throws.ExceptionType];
+                if (!errorTypes.Contains(errorClassName, StringComparer.Ordinal))
+                {
+                    errorTypes.Add(errorClassName);
+                    errorMatchers.Add(
+                        $"{{ status: {statusCode}, code: {JsonSerializer.Serialize(code)}, parse: (body) => new {errorClassName}(body as ProblemDetails) }}");
+                }
+            }
+
+            foreach (var errorResp in api.SupportedResponseTypes
+                .Where(r => r.StatusCode >= 400)
+                .OrderBy(r => r.StatusCode))
+            {
+                var builtin = MapBuiltinErrorClass(errorResp.StatusCode);
+                if (builtin is null)
+                {
+                    continue;
+                }
+
+                builtinErrorsUsed.Add(builtin);
+                if (!errorTypes.Contains(builtin, StringComparer.Ordinal))
+                {
+                    errorTypes.Add(builtin);
+                    var bodyCast = errorResp.Type == typeof(ValidationProblemDetails)
+                        ? "ValidationProblemDetails"
+                        : errorResp.Type == typeof(ProblemDetails)
+                            ? "ProblemDetails"
+                            : "ProblemDetails | undefined";
+                    if (errorResp.Type == typeof(ValidationProblemDetails))
+                    {
+                        typeImports.Add("ValidationProblemDetails");
+                    }
+                    errorMatchers.Add(
+                        $"{{ status: {errorResp.StatusCode}, parse: (body) => new {builtin}(body as {bodyCast}) }}");
+                }
+            }
+
+            var errUnion = errorTypes.Count > 0 ? string.Join(" | ", errorTypes) : "never";
+
+            var fnParams = new List<string>();
+            if (queryParam?.Type is not null)
+            {
+                CollectTypeOnlyImports(queryParam.Type, typeImports);
+                fnParams.Add($"query?: {ToTsType(queryParam.Type, false)}");
+            }
+            else if (bodyParam?.Type is not null)
+            {
+                CollectTypeOnlyImports(bodyParam.Type, typeImports);
+                fnParams.Add($"body: {ToTsType(bodyParam.Type, false)}");
+            }
+            fnParams.Add("options?: { readonly id?: string }");
+
+            sb.Append("export function ").Append(operationId).Append('(')
+                .Append(string.Join(", ", fnParams))
+                .Append("): HttpOperation<").Append(resTsType).Append(", ").Append(errUnion).AppendLine("> {");
+            sb.AppendLine("  return {");
+            sb.AppendLine("    kind: \"request\",");
+            sb.Append("    operationId: ").Append(JsonSerializer.Serialize(operationId)).AppendLine(",");
+            sb.Append("    method: ").Append(JsonSerializer.Serialize(method)).AppendLine(",");
+            if (queryParam is not null)
+            {
+                sb.Append("    path: ").Append(JsonSerializer.Serialize(path)).AppendLine(" + encodeQueryString(query),");
+            }
+            else
+            {
+                sb.Append("    path: ").Append(JsonSerializer.Serialize(path)).AppendLine(",");
+            }
+            if (bodyParam is not null)
+            {
+                sb.AppendLine("    body,");
+            }
+            sb.Append("    responseSchema: ").Append(resZodSchema).AppendLine(",");
+            sb.Append("    errors: [").Append(string.Join(", ", errorMatchers)).AppendLine("],");
+            sb.AppendLine("    ...(options?.id !== undefined ? { id: options.id } : {}),");
+            sb.AppendLine("  };");
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        var header = new StringBuilder();
+        header.AppendLine("// <auto-generated/>");
+        header.AppendLine("import { z } from \"zod\";");
+
+        var errorImports = new List<string>();
+        if (customErrors.Count > 0)
+        {
+            errorImports.Add("ApiError");
+        }
+        errorImports.AddRange(builtinErrorsUsed.OrderBy(n => n, StringComparer.Ordinal));
+        if (errorImports.Count > 0)
+        {
+            header.Append("import { ").Append(string.Join(", ", errorImports)).AppendLine(" } from \"../errors.js\";");
+        }
+
+        header.AppendLine("import { encodeQueryString, type HttpOperation } from \"../operations.js\";");
+
+        var allTypeImports = typeImports
+            .Select(t => $"type {t}")
+            .Concat(schemaImports)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+        if (allTypeImports.Length > 0)
+        {
+            header.Append("import { ").Append(string.Join(", ", allTypeImports)).AppendLine(" } from \"./types.js\";");
+        }
+
+        header.AppendLine();
+        header.Append(sb);
 
         return header.ToString().TrimEnd() + Environment.NewLine;
     }
@@ -898,6 +1108,114 @@ public sealed class TypeScriptEmitter
         || type == typeof(uint)
         || type == typeof(long)
         || type == typeof(ulong);
+
+    private void CollectTypeOnlyImports(Type type, HashSet<string> typeImports)
+    {
+        type = UnwrapNullable(type);
+        if (IsPrimitiveBuiltin(type))
+        {
+            return;
+        }
+        if (TryGetCollectionElementType(type, out var elem))
+        {
+            CollectTypeOnlyImports(elem, typeImports);
+            return;
+        }
+        if (IsDictionaryType(type, out var k, out var v))
+        {
+            CollectTypeOnlyImports(k, typeImports);
+            CollectTypeOnlyImports(v, typeImports);
+            return;
+        }
+        if (_typeNames.TryGetValue(type, out var name))
+        {
+            typeImports.Add(name);
+        }
+    }
+
+    private void CollectTypeAndSchemaImports(
+        Type type,
+        HashSet<string> typeImports,
+        HashSet<string> schemaImports)
+    {
+        type = UnwrapNullable(type);
+        if (IsPrimitiveBuiltin(type))
+        {
+            return;
+        }
+        if (TryGetCollectionElementType(type, out var elem))
+        {
+            CollectTypeAndSchemaImports(elem, typeImports, schemaImports);
+            return;
+        }
+        if (IsDictionaryType(type, out var k, out var v))
+        {
+            CollectTypeAndSchemaImports(k, typeImports, schemaImports);
+            CollectTypeAndSchemaImports(v, typeImports, schemaImports);
+            return;
+        }
+        if (_typeNames.TryGetValue(type, out var name))
+        {
+            typeImports.Add(name);
+            schemaImports.Add($"{name}Schema");
+        }
+    }
+
+    private static bool IsBatchController(ApiDescription api) =>
+        api.ActionDescriptor is ControllerActionDescriptor cad
+        && cad.ControllerTypeInfo.AsType() == typeof(BatchController);
+
+    private static string ResolveOperationId(ApiDescription api)
+    {
+        var endpointName = api.ActionDescriptor.EndpointMetadata
+            .OfType<IEndpointNameMetadata>()
+            .FirstOrDefault()?.EndpointName;
+
+        if (!string.IsNullOrWhiteSpace(endpointName))
+        {
+            return endpointName;
+        }
+
+        if (api.ActionDescriptor is ControllerActionDescriptor cad)
+        {
+            var ctrl = cad.ControllerName;
+            var action = cad.ActionName;
+            return JsonNamingPolicy.CamelCase.ConvertName(ctrl) + action;
+        }
+
+        return "operation";
+    }
+
+    private static (int StatusCode, string Code) ResolveApiExceptionMetadata(Type exceptionType)
+    {
+        if (exceptionType.GetCustomAttribute<ApiErrorAttribute>() is { } attr)
+        {
+            return (attr.StatusCode, attr.Code);
+        }
+
+        if (Activator.CreateInstance(exceptionType) is ApiException instance)
+        {
+            return (instance.StatusCode, instance.Code);
+        }
+
+        throw new InvalidOperationException(
+            $"ApiException '{exceptionType.FullName}' must either have [ApiError(statusCode, code)] or a parameterless constructor.");
+    }
+
+    private static string ToErrorClassName(string exceptionName) =>
+        exceptionName.EndsWith("Exception", StringComparison.Ordinal)
+            ? exceptionName[..^"Exception".Length] + "Error"
+            : exceptionName + "Error";
+
+    private static string? MapBuiltinErrorClass(int statusCode) => statusCode switch
+    {
+        400 => "BadRequestError",
+        401 => "UnauthorizedError",
+        403 => "ForbiddenError",
+        404 => "NotFoundError",
+        409 => "ConflictError",
+        _ => null,
+    };
 
     private static bool IsNumericType(Type type) =>
         IsIntegerType(type)
