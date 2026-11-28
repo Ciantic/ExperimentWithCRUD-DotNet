@@ -1,10 +1,10 @@
 # Batching
 
-`POST /api/batch` executes multiple API calls sequentially in a single HTTP
-request, optionally inside one database transaction. Every sub-request runs
-in-process through routing, authorization, `[TenantPermission]`, model binding,
-and validation — so both generated endpoints and hand-written endpoints work
-without extra wiring.
+`POST /api/batch` executes an ordered array of API calls and (optionally nested)
+transaction blocks in a single HTTP request. Every sub-request runs in-process
+through routing, authorization, `[TenantPermission]`, model binding, and
+validation — so both generated endpoints and hand-written endpoints work without
+extra wiring.
 
 ## Setup
 
@@ -22,7 +22,8 @@ Register the batching services and capture the post-authentication pipeline in
 ```csharp
 builder.Services.AddBatchTransactions<AppDbContext>(options =>
 {
-    options.MaxOperations = 100; // default
+    options.MaxOperations = 100;      // default: max leaf HTTP requests across the whole batch
+    options.MaxTransactionDepth = 8;  // default: max nested transaction depth
 });
 
 var app = builder.Build();
@@ -40,49 +41,84 @@ authenticated `ClaimsPrincipal` from the outer request.
 
 ## Request and response
 
+The root payload is always a JSON array of entries. Each entry is either:
+
+- A **request** (`kind` omitted or `"request"`): `{ id?, method, path, body? }`
+- A **transaction** (`kind: "transaction"`): `{ id?, kind: "transaction", abortParentOnFailure?, operations: [...] }`
+
 ```json
-{
-  "transactional": true,
-  "operations": [
-    {
-      "id": "inv",
-      "method": "POST",
-      "path": "/api/invoices",
-      "body": [
-        { "id": "0195a1b2-...", "tenantId": "...", "number": "INV100" }
-      ]
-    },
-    {
-      "id": "rows",
-      "method": "POST",
-      "path": "/api/invoicerows",
-      "body": [
-        { "tenantId": "...", "invoiceId": "0195a1b2-...", "description": "Work", "quantity": 2, "unitPrice": 100 }
-      ]
-    }
-  ]
-}
+[
+  {
+    "id": "tx-invoice",
+    "kind": "transaction",
+    "operations": [
+      {
+        "id": "inv",
+        "method": "POST",
+        "path": "/api/invoices",
+        "body": [
+          { "id": "0195a1b2-...", "tenantId": "...", "number": "INV100" }
+        ]
+      },
+      {
+        "id": "rows",
+        "method": "POST",
+        "path": "/api/invoicerows",
+        "body": [
+          { "tenantId": "...", "invoiceId": "0195a1b2-...", "description": "Work", "quantity": 2, "unitPrice": 100 }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "read-back",
+    "method": "GET",
+    "path": "/api/invoices?limit=10"
+  }
+]
 ```
 
 Response (`200 OK`):
 
 ```json
-{
-  "transactional": true,
-  "committed": true,
-  "results": [
-    { "id": "inv", "status": 201, "body": [...] },
-    { "id": "rows", "status": 201, "body": [...] }
-  ]
-}
+[
+  {
+    "id": "tx-invoice",
+    "kind": "transaction",
+    "committed": true,
+    "results": [
+      { "id": "inv", "kind": "request", "status": 201, "body": [...] },
+      { "id": "rows", "kind": "request", "status": 201, "body": [...] }
+    ]
+  },
+  {
+    "id": "read-back",
+    "kind": "request",
+    "status": 200,
+    "body": [...]
+  }
+]
 ```
 
 ## Semantics
 
-| Mode | Behavior |
-| --- | --- |
-| `transactional: true` | Starts a single transaction on `IBatchDbContext.Database` and shares the outer DI scope across operations (clearing `ChangeTracker` between steps). Stops on the first operation returning HTTP `>= 400`, rolls back the transaction, and returns `committed: false` with results up to the failing step. |
-| `transactional: false` | Creates a fresh DI scope per operation so each sub-request has an isolated `DbContext`. Continues running remaining operations even if an earlier one returns `>= 400`, and returns `committed: true`. |
+- **Root batch entries** execute sequentially, each in its own fresh DI scope
+  (`DbContext`). A failure in one top-level entry does not stop subsequent
+  top-level entries.
+- **Top-level transaction entries** open one DI scope and start a database
+  transaction via `DatabaseFacadeExtensions.BeginOrSavepointAsync`, clearing
+  `ChangeTracker` between child steps. If a child request returns HTTP `>= 400`,
+  the transaction stops, rolls back, and returns `committed: false`.
+- **Nested transaction entries** share the enclosing transaction's DI scope and
+  create a PostgreSQL savepoint via `BeginOrSavepointAsync`:
+  - By default (`abortParentOnFailure: false`), if the nested transaction fails,
+    only its savepoint rolls back (`committed: false`) and the enclosing
+    transaction continues with the next entry.
+  - With `abortParentOnFailure: true`, a nested transaction failure also stops
+    and rolls back the enclosing transaction.
+- **Endpoints that manage their own transactions** (including generated
+  `[PatchableEndpoint]` controllers) use `BeginOrSavepointAsync`, so they work
+  identically standalone and inside batch transactions.
 
 Guardrails:
 
@@ -90,16 +126,17 @@ Guardrails:
 - Allowed HTTP methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
 - Paths must be relative (starting with `/`, never `//` or an absolute URL).
 - Recursive calls to `/api/batch` are rejected with `400 Bad Request`.
-- Operation count is capped by `BatchOptions.MaxOperations` (default `100`).
-- Duplicate non-empty operation `id` values are rejected with `400 Bad Request`.
+- Total leaf HTTP operations are capped by `BatchOptions.MaxOperations` (default `100`).
+- Transaction nesting depth is capped by `BatchOptions.MaxTransactionDepth` (default `8`).
+- Duplicate non-empty `id` values anywhere in the batch are rejected with `400 Bad Request`.
 
 ## Notes on custom endpoints with side effects
 
 A database transaction only rolls back database writes — external side effects
 (sending emails, calling webhooks, pushing to an e-invoicing network) cannot be
-rolled back if a later step fails. Endpoints that trigger external work should
-either use a transactional outbox (write a job row inside the transaction and
-deliver after commit) or avoid running inside a transactional batch.
+rolled back if a later step fails. Place such calls after a `transaction` block
+at the root batch level, or use a transactional outbox (write a job row inside
+the transaction and deliver after commit).
 
 ## Future work / ideas
 

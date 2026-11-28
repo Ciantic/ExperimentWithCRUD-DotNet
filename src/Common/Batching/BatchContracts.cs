@@ -1,12 +1,26 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Common.Batching;
 
 /// <summary>
-/// Request payload for <c>POST /api/batch</c>.
+/// Supported values for <see cref="BatchEntry.Kind"/> and <see cref="BatchEntryResult.Kind"/>.
 /// </summary>
-public sealed record BatchRequest : IValidatableObject
+public static class BatchEntryKind
+{
+    /// <summary>A single HTTP request operation.</summary>
+    public const string Request = "request";
+
+    /// <summary>A transactional group of child operations (uses a savepoint when nested).</summary>
+    public const string Transaction = "transaction";
+}
+
+/// <summary>
+/// An entry in a <c>POST /api/batch</c> request array: either a single HTTP request
+/// (<c>kind</c> omitted or <c>"request"</c>) or a transaction block (<c>kind: "transaction"</c>).
+/// </summary>
+public sealed record BatchEntry : IValidatableObject
 {
     private static readonly HashSet<string> AllowedMethods = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -17,104 +31,123 @@ public sealed record BatchRequest : IValidatableObject
         "DELETE",
     };
 
-    /// <summary>
-    /// When <see langword="true"/>, all operations execute sequentially inside a single
-    /// database transaction that rolls back if any operation returns HTTP 400 or higher.
-    /// </summary>
-    public bool Transactional { get; init; }
+    /// <summary>Optional caller-assigned identifier echoed back in the corresponding result.</summary>
+    public string? Id { get; init; }
 
-    /// <summary>Ordered list of HTTP operations to execute.</summary>
-    public required IReadOnlyList<BatchOperation> Operations { get; init; }
+    /// <summary>Entry kind: <c>"request"</c> (default when omitted) or <c>"transaction"</c>.</summary>
+    public string? Kind { get; init; }
+
+    /// <summary>HTTP method (GET, POST, PUT, PATCH, DELETE). Required for request entries.</summary>
+    public string? Method { get; init; }
+
+    /// <summary>Relative request path, optionally including a query string. Required for request entries.</summary>
+    public string? Path { get; init; }
+
+    /// <summary>Optional JSON request body (for request entries).</summary>
+    public JsonElement? Body { get; init; }
+
+    /// <summary>Ordered child entries executed inside this transaction (required for transaction entries).</summary>
+    public IReadOnlyList<BatchEntry>? Operations { get; init; }
+
+    /// <summary>
+    /// For nested transactions: when <see langword="true"/>, rolling back this transaction also
+    /// stops and rolls back the enclosing transaction. Defaults to <see langword="false"/>
+    /// (only this savepoint rolls back and the outer transaction continues).
+    /// </summary>
+    public bool AbortParentOnFailure { get; init; }
+
+    /// <summary>Gets whether this entry represents a transaction block.</summary>
+    [JsonIgnore]
+    public bool IsTransaction =>
+        string.Equals(Kind, BatchEntryKind.Transaction, StringComparison.OrdinalIgnoreCase);
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Operations.Count == 0)
+        var isRequest = string.IsNullOrWhiteSpace(Kind)
+            || string.Equals(Kind, BatchEntryKind.Request, StringComparison.OrdinalIgnoreCase);
+
+        if (!isRequest && !IsTransaction)
         {
             yield return new ValidationResult(
-                "At least one operation is required.",
-                [nameof(Operations)]);
+                $"Unsupported batch entry kind '{Kind}'. Allowed values: '{BatchEntryKind.Request}', '{BatchEntryKind.Transaction}'.",
+                [nameof(Kind)]);
             yield break;
         }
 
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < Operations.Count; i++)
+        if (IsTransaction)
         {
-            var operation = Operations[i];
-            var prefix = $"{nameof(Operations)}[{i}]";
-
-            if (!string.IsNullOrWhiteSpace(operation.Id) && !seenIds.Add(operation.Id))
+            if (Operations is null || Operations.Count == 0)
             {
                 yield return new ValidationResult(
-                    $"Duplicate operation id '{operation.Id}'.",
-                    [$"{prefix}.{nameof(BatchOperation.Id)}"]);
+                    "Transaction entries must contain at least one operation.",
+                    [nameof(Operations)]);
             }
 
-            if (string.IsNullOrWhiteSpace(operation.Method) || !AllowedMethods.Contains(operation.Method))
+            if (!string.IsNullOrWhiteSpace(Method)
+                || !string.IsNullOrWhiteSpace(Path)
+                || Body is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined })
             {
                 yield return new ValidationResult(
-                    $"Unsupported HTTP method '{operation.Method}'. Allowed methods: GET, POST, PUT, PATCH, DELETE.",
-                    [$"{prefix}.{nameof(BatchOperation.Method)}"]);
+                    "Transaction entries cannot specify method, path, or body.",
+                    [nameof(Kind)]);
             }
 
-            if (string.IsNullOrWhiteSpace(operation.Path)
-                || !operation.Path.StartsWith('/')
-                || operation.Path.StartsWith("//", StringComparison.Ordinal))
-            {
-                yield return new ValidationResult(
-                    "Operation path must be a relative path starting with '/'.",
-                    [$"{prefix}.{nameof(BatchOperation.Path)}"]);
-            }
+            yield break;
+        }
+
+        if (Operations is { Count: > 0 })
+        {
+            yield return new ValidationResult(
+                "Request entries cannot specify operations. Set kind to 'transaction' for a transaction group.",
+                [nameof(Operations)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(Method) || !AllowedMethods.Contains(Method))
+        {
+            yield return new ValidationResult(
+                $"Unsupported HTTP method '{Method}'. Allowed methods: GET, POST, PUT, PATCH, DELETE.",
+                [nameof(Method)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(Path)
+            || !Path.StartsWith('/')
+            || Path.StartsWith("//", StringComparison.Ordinal))
+        {
+            yield return new ValidationResult(
+                "Operation path must be a relative path starting with '/'.",
+                [nameof(Path)]);
         }
     }
 }
 
 /// <summary>
-/// A single sub-request inside a <see cref="BatchRequest"/>.
+/// Result of a single <see cref="BatchEntry"/> in a <c>POST /api/batch</c> response array.
 /// </summary>
-public sealed record BatchOperation
+public sealed record BatchEntryResult
 {
-    /// <summary>Optional caller-assigned identifier echoed back in the corresponding result.</summary>
+    /// <summary>Caller-assigned identifier, when supplied.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Id { get; init; }
 
-    /// <summary>HTTP method (GET, POST, PUT, PATCH, DELETE).</summary>
-    public required string Method { get; init; }
+    /// <summary>Entry kind: <c>"request"</c> or <c>"transaction"</c>.</summary>
+    public required string Kind { get; init; }
 
-    /// <summary>Relative request path, optionally including a query string (for example <c>/api/invoices?limit=10</c>).</summary>
-    public required string Path { get; init; }
+    /// <summary>HTTP status code produced by the target endpoint (for request entries).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Status { get; init; }
 
-    /// <summary>Optional JSON request body.</summary>
+    /// <summary>Response body parsed as JSON, or <see langword="null"/> when empty (for request entries).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? Body { get; init; }
-}
-
-/// <summary>
-/// Response payload returned by <c>POST /api/batch</c>.
-/// </summary>
-public sealed record BatchResponse
-{
-    /// <summary>Whether the batch was executed inside a database transaction.</summary>
-    public required bool Transactional { get; init; }
 
     /// <summary>
-    /// <see langword="true"/> when the batch completed normally (or ran non-transactionally);
-    /// <see langword="false"/> when a transactional batch rolled back after a failing operation.
+    /// Whether this transaction committed (<see langword="true"/>) or rolled back
+    /// (<see langword="false"/>) (for transaction entries).
     /// </summary>
-    public required bool Committed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Committed { get; init; }
 
-    /// <summary>Per-operation results in execution order.</summary>
-    public required IReadOnlyList<BatchOperationResult> Results { get; init; }
-}
-
-/// <summary>
-/// Result of a single sub-request inside a <see cref="BatchResponse"/>.
-/// </summary>
-public sealed record BatchOperationResult
-{
-    /// <summary>Caller-assigned operation identifier, when supplied.</summary>
-    public string? Id { get; init; }
-
-    /// <summary>HTTP status code produced by the target endpoint.</summary>
-    public required int Status { get; init; }
-
-    /// <summary>Response body parsed as JSON, or <see langword="null"/> when the response had no content.</summary>
-    public JsonElement? Body { get; init; }
+    /// <summary>Per-child results in execution order (for transaction entries).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BatchEntryResult>? Results { get; init; }
 }

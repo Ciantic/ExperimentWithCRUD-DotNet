@@ -5,8 +5,11 @@ namespace Common.Batching;
 /// </summary>
 public sealed class BatchOptions
 {
-    /// <summary>Maximum number of operations allowed in a single batch request. Defaults to 100.</summary>
+    /// <summary>Maximum number of HTTP request operations allowed across a single batch. Defaults to 100.</summary>
     public int MaxOperations { get; set; } = 100;
+
+    /// <summary>Maximum nesting depth of transaction blocks. Defaults to 8.</summary>
+    public int MaxTransactionDepth { get; set; } = 8;
 
     /// <summary>
     /// Path of the batch endpoint itself, used to reject recursive batch calls.

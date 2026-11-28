@@ -1,6 +1,6 @@
+using Common.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using System.Text;
@@ -9,8 +9,9 @@ using System.Text.Json;
 namespace Common.Batching;
 
 /// <summary>
-/// Executes <see cref="BatchRequest"/> sub-requests in-process through the captured
-/// ASP.NET Core pipeline, optionally wrapping all operations in a single database transaction.
+/// Executes <c>POST /api/batch</c> entries sequentially in-process through the captured
+/// ASP.NET Core pipeline. The root level is always a non-transactional batch;
+/// <c>transaction</c> entries execute inside a database transaction (or savepoint when nested).
 /// </summary>
 public sealed class BatchExecutor(
     BatchPipeline pipeline,
@@ -24,27 +25,48 @@ public sealed class BatchExecutor(
     private readonly BatchOptions _options = options.Value;
 
     /// <summary>
-    /// Executes the operations in <paramref name="request"/> sequentially.
+    /// Executes the top-level batch entries sequentially, each in its own DI scope.
     /// </summary>
-    public async Task<BatchResponse> ExecuteAsync(
+    public async Task<IReadOnlyList<BatchEntryResult>> ExecuteAsync(
         HttpContext outerContext,
-        BatchRequest request,
+        IReadOnlyList<BatchEntry> entries,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(outerContext);
-        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(entries);
 
         if (outerContext.Items.ContainsKey(SubRequestItemKey))
         {
             throw new InvalidOperationException("Nested batch requests are not allowed.");
         }
 
-        if (request.Transactional)
+        var results = new List<BatchEntryResult>(entries.Count);
+
+        foreach (var entry in entries)
         {
-            return await ExecuteTransactionalAsync(outerContext, request, cancellationToken);
+            await using var scope = _scopeFactory.CreateAsyncScope();
+
+            if (entry.IsTransaction)
+            {
+                var (txResult, _) = await ExecuteTransactionAsync(
+                    outerContext,
+                    scope.ServiceProvider,
+                    entry,
+                    cancellationToken);
+                results.Add(txResult);
+            }
+            else
+            {
+                var result = await ExecuteOperationAsync(
+                    outerContext,
+                    scope.ServiceProvider,
+                    entry,
+                    cancellationToken);
+                results.Add(result);
+            }
         }
 
-        return await ExecuteNonTransactionalAsync(outerContext, request, cancellationToken);
+        return results;
     }
 
     /// <summary>
@@ -62,33 +84,52 @@ public sealed class BatchExecutor(
             || normalizedTarget.StartsWith(normalizedBatch + "/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task<BatchResponse> ExecuteTransactionalAsync(
+    private async Task<(BatchEntryResult Result, bool Failed)> ExecuteTransactionAsync(
         HttpContext outerContext,
-        BatchRequest request,
+        IServiceProvider scopeServices,
+        BatchEntry transactionEntry,
         CancellationToken cancellationToken)
     {
-        var db = outerContext.RequestServices.GetRequiredService<IBatchDbContext>();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var db = scopeServices.GetRequiredService<IBatchDbContext>();
+        await using var transaction = await db.Database.BeginOrSavepointAsync(cancellationToken);
 
-        var results = new List<BatchOperationResult>(request.Operations.Count);
+        var operations = transactionEntry.Operations!;
+        var results = new List<BatchEntryResult>(operations.Count);
         var failed = false;
 
-        foreach (var operation in request.Operations)
+        foreach (var child in operations)
         {
             db.ChangeTracker.Clear();
 
-            var result = await ExecuteOperationAsync(
-                outerContext,
-                outerContext.RequestServices,
-                operation,
-                cancellationToken);
-
-            results.Add(result);
-
-            if (result.Status >= StatusCodes.Status400BadRequest)
+            if (child.IsTransaction)
             {
-                failed = true;
-                break;
+                var (nestedResult, nestedFailed) = await ExecuteTransactionAsync(
+                    outerContext,
+                    scopeServices,
+                    child,
+                    cancellationToken);
+                results.Add(nestedResult);
+
+                if (nestedFailed && child.AbortParentOnFailure)
+                {
+                    failed = true;
+                    break;
+                }
+            }
+            else
+            {
+                var result = await ExecuteOperationAsync(
+                    outerContext,
+                    scopeServices,
+                    child,
+                    cancellationToken);
+                results.Add(result);
+
+                if (result.Status >= StatusCodes.Status400BadRequest)
+                {
+                    failed = true;
+                    break;
+                }
             }
         }
 
@@ -97,57 +138,36 @@ public sealed class BatchExecutor(
         if (failed)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new BatchResponse
-            {
-                Transactional = true,
-                Committed = false,
-                Results = results,
-            };
+            return (
+                new BatchEntryResult
+                {
+                    Id = transactionEntry.Id,
+                    Kind = BatchEntryKind.Transaction,
+                    Committed = false,
+                    Results = results,
+                },
+                Failed: true);
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new BatchResponse
-        {
-            Transactional = true,
-            Committed = true,
-            Results = results,
-        };
+        return (
+            new BatchEntryResult
+            {
+                Id = transactionEntry.Id,
+                Kind = BatchEntryKind.Transaction,
+                Committed = true,
+                Results = results,
+            },
+            Failed: false);
     }
 
-    private async Task<BatchResponse> ExecuteNonTransactionalAsync(
-        HttpContext outerContext,
-        BatchRequest request,
-        CancellationToken cancellationToken)
-    {
-        var results = new List<BatchOperationResult>(request.Operations.Count);
-
-        foreach (var operation in request.Operations)
-        {
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            var result = await ExecuteOperationAsync(
-                outerContext,
-                scope.ServiceProvider,
-                operation,
-                cancellationToken);
-
-            results.Add(result);
-        }
-
-        return new BatchResponse
-        {
-            Transactional = false,
-            Committed = true,
-            Results = results,
-        };
-    }
-
-    private async Task<BatchOperationResult> ExecuteOperationAsync(
+    private async Task<BatchEntryResult> ExecuteOperationAsync(
         HttpContext outerContext,
         IServiceProvider serviceProvider,
-        BatchOperation operation,
+        BatchEntry operation,
         CancellationToken cancellationToken)
     {
-        var (path, query) = SplitPathAndQuery(operation.Path);
+        var (path, query) = SplitPathAndQuery(operation.Path!);
 
         using var requestStream = CreateRequestBodyStream(operation.Body, out var hasBody);
         using var responseStream = new MemoryStream();
@@ -162,7 +182,7 @@ public sealed class BatchExecutor(
 
         subContext.Items[SubRequestItemKey] = true;
 
-        subContext.Request.Method = operation.Method.ToUpperInvariant();
+        subContext.Request.Method = operation.Method!.ToUpperInvariant();
         subContext.Request.Scheme = outerContext.Request.Scheme;
         subContext.Request.Host = outerContext.Request.Host;
         subContext.Request.Protocol = outerContext.Request.Protocol;
@@ -189,9 +209,10 @@ public sealed class BatchExecutor(
 
         var body = await ReadResponseBodyAsync(responseStream, subContext.Response.ContentType, cancellationToken);
 
-        return new BatchOperationResult
+        return new BatchEntryResult
         {
             Id = operation.Id,
+            Kind = BatchEntryKind.Request,
             Status = subContext.Response.StatusCode,
             Body = body,
         };

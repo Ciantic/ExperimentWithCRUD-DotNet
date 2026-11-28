@@ -283,7 +283,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.AppendLine("            }");
         source.AppendLine("        }");
         source.AppendLine();
-        source.AppendLine("        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);");
+        source.AppendLine("        await using var transaction = await Common.Persistence.DatabaseFacadeExtensions.BeginOrSavepointAsync(dbContext.Database, cancellationToken);");
         source.AppendLine();
         source.Append("        var missing = new List<").Append(keyType).AppendLine(">();");
         source.Append("        var conflicts = new List<").Append(keyType).AppendLine(">();");

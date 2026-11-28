@@ -22,29 +22,51 @@ namespace Common.Tests;
 public sealed class BatchingTests
 {
     [Fact]
-    public void EmptyOperationsFailsValidation()
+    public void UnsupportedEntryKindFailsValidation()
     {
-        var request = new BatchRequest { Operations = [] };
-        var results = Validate(request);
+        var entry = new BatchEntry { Kind = "parallel", Method = "GET", Path = "/api/a" };
+        var results = Validate(entry);
 
-        Assert.Contains(results, r => r.MemberNames.Contains(nameof(BatchRequest.Operations)));
+        Assert.Contains(results, r => r.ErrorMessage!.Contains("Unsupported batch entry kind", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void DuplicateOperationIdsFailValidation()
+    public void EmptyTransactionEntryFailsValidation()
     {
-        var request = new BatchRequest
+        var entry = new BatchEntry { Kind = BatchEntryKind.Transaction, Operations = [] };
+        var results = Validate(entry);
+
+        Assert.Contains(results, r => r.MemberNames.Contains(nameof(BatchEntry.Operations)));
+    }
+
+    [Fact]
+    public void TransactionEntryWithRequestFieldsFailsValidation()
+    {
+        var entry = new BatchEntry
         {
-            Operations =
-            [
-                new BatchOperation { Id = "op1", Method = "GET", Path = "/api/a" },
-                new BatchOperation { Id = "op1", Method = "GET", Path = "/api/b" },
-            ],
+            Kind = BatchEntryKind.Transaction,
+            Method = "POST",
+            Operations = [new BatchEntry { Method = "GET", Path = "/api/a" }],
         };
 
-        var results = Validate(request);
+        var results = Validate(entry);
 
-        Assert.Contains(results, r => r.ErrorMessage!.Contains("Duplicate", StringComparison.Ordinal));
+        Assert.Contains(results, r => r.ErrorMessage!.Contains("cannot specify method, path, or body", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RequestEntryWithOperationsFailsValidation()
+    {
+        var entry = new BatchEntry
+        {
+            Method = "GET",
+            Path = "/api/a",
+            Operations = [new BatchEntry { Method = "GET", Path = "/api/b" }],
+        };
+
+        var results = Validate(entry);
+
+        Assert.Contains(results, r => r.ErrorMessage!.Contains("Request entries cannot specify operations", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -53,12 +75,8 @@ public sealed class BatchingTests
     [InlineData("")]
     public void UnsupportedHttpMethodFailsValidation(string method)
     {
-        var request = new BatchRequest
-        {
-            Operations = [new BatchOperation { Method = method, Path = "/api/a" }],
-        };
-
-        var results = Validate(request);
+        var entry = new BatchEntry { Method = method, Path = "/api/a" };
+        var results = Validate(entry);
 
         Assert.Contains(results, r => r.ErrorMessage!.Contains("Unsupported HTTP method", StringComparison.Ordinal));
     }
@@ -70,12 +88,8 @@ public sealed class BatchingTests
     [InlineData("")]
     public void NonRelativePathFailsValidation(string path)
     {
-        var request = new BatchRequest
-        {
-            Operations = [new BatchOperation { Method = "GET", Path = path }],
-        };
-
-        var results = Validate(request);
+        var entry = new BatchEntry { Method = "GET", Path = path };
+        var results = Validate(entry);
 
         Assert.Contains(results, r => r.ErrorMessage!.Contains("relative path", StringComparison.Ordinal));
     }
@@ -118,51 +132,44 @@ public sealed class BatchingTests
     }
 
     [Fact]
-    public async Task NonTransactionalBatchExecutesSubRequestsWithIsolatedScopesAndAuth()
+    public async Task RootBatchExecutesSubRequestsWithIsolatedScopesAndAuth()
     {
         await using var host = await CreateTestHostAsync();
 
-        var request = new BatchRequest
-        {
-            Transactional = false,
-            Operations =
-            [
-                new BatchOperation { Id = "echo", Method = "GET", Path = "/api/test/echo?msg=hello" },
-                new BatchOperation { Id = "fail", Method = "GET", Path = "/api/test/fail" },
-                new BatchOperation
-                {
-                    Id = "post",
-                    Method = "POST",
-                    Path = "/api/test/protected",
-                    Body = JsonSerializer.SerializeToElement(new { Value = 42 }),
-                },
-            ],
-        };
+        BatchEntry[] entries =
+        [
+            new BatchEntry { Id = "echo", Method = "GET", Path = "/api/test/echo?msg=hello" },
+            new BatchEntry { Id = "fail", Method = "GET", Path = "/api/test/fail" },
+            new BatchEntry
+            {
+                Id = "post",
+                Method = "POST",
+                Path = "/api/test/protected",
+                Body = JsonSerializer.SerializeToElement(new { Value = 42 }),
+            },
+        ];
 
-        var (status, body) = await SendBatchAsync(host, request, user: "alice", permissions: ["test:write"]);
+        var (status, body) = await SendBatchAsync(host, entries, user: "alice", permissions: ["test:write"]);
 
         Assert.Equal(StatusCodes.Status200OK, status);
-        var response = JsonSerializer.Deserialize<BatchResponse>(body, CommonJsonOptions.Default);
-        Assert.NotNull(response);
-        Assert.False(response.Transactional);
-        Assert.True(response.Committed);
-        Assert.Equal(3, response.Results.Count);
+        var results = JsonSerializer.Deserialize<BatchEntryResult[]>(body, CommonJsonOptions.Default);
+        Assert.NotNull(results);
+        Assert.Equal(3, results.Length);
 
-        Assert.Equal("echo", response.Results[0].Id);
-        Assert.Equal(StatusCodes.Status200OK, response.Results[0].Status);
-        Assert.Equal("hello", response.Results[0].Body!.Value.GetProperty("msg").GetString());
-        Assert.Equal("alice", response.Results[0].Body!.Value.GetProperty("user").GetString());
-        var firstScopeId = response.Results[0].Body!.Value.GetProperty("scopeId").GetString();
+        Assert.Equal("echo", results[0].Id);
+        Assert.Equal(BatchEntryKind.Request, results[0].Kind);
+        Assert.Equal(StatusCodes.Status200OK, results[0].Status);
+        Assert.Equal("hello", results[0].Body!.Value.GetProperty("msg").GetString());
+        Assert.Equal("alice", results[0].Body!.Value.GetProperty("user").GetString());
+        var firstScopeId = results[0].Body!.Value.GetProperty("scopeId").GetString();
 
-        Assert.Equal("fail", response.Results[1].Id);
-        Assert.Equal(StatusCodes.Status400BadRequest, response.Results[1].Status);
+        Assert.Equal("fail", results[1].Id);
+        Assert.Equal(StatusCodes.Status400BadRequest, results[1].Status);
 
-        Assert.Equal("post", response.Results[2].Id);
-        Assert.True(
-            response.Results[2].Status == StatusCodes.Status200OK,
-            $"Expected 200 but got {response.Results[2].Status}. Body: {response.Results[2].Body}");
-        Assert.Equal(42, response.Results[2].Body!.Value.GetProperty("value").GetInt32());
-        var secondScopeId = response.Results[2].Body!.Value.GetProperty("scopeId").GetString();
+        Assert.Equal("post", results[2].Id);
+        Assert.Equal(StatusCodes.Status200OK, results[2].Status);
+        Assert.Equal(42, results[2].Body!.Value.GetProperty("value").GetInt32());
+        var secondScopeId = results[2].Body!.Value.GetProperty("scopeId").GetString();
 
         Assert.NotEqual(firstScopeId, secondScopeId);
     }
@@ -172,60 +179,120 @@ public sealed class BatchingTests
     {
         await using var host = await CreateTestHostAsync();
 
-        var request = new BatchRequest
-        {
-            Transactional = false,
-            Operations =
-            [
-                new BatchOperation
-                {
-                    Id = "denied",
-                    Method = "POST",
-                    Path = "/api/test/protected",
-                    Body = JsonSerializer.SerializeToElement(new { Value = 1 }),
-                },
-            ],
-        };
+        BatchEntry[] entries =
+        [
+            new BatchEntry
+            {
+                Id = "denied",
+                Method = "POST",
+                Path = "/api/test/protected",
+                Body = JsonSerializer.SerializeToElement(new { Value = 1 }),
+            },
+        ];
 
-        var (status, body) = await SendBatchAsync(host, request, user: "bob", permissions: []);
+        var (status, body) = await SendBatchAsync(host, entries, user: "bob", permissions: []);
 
         Assert.Equal(StatusCodes.Status200OK, status);
-        var response = JsonSerializer.Deserialize<BatchResponse>(body, CommonJsonOptions.Default);
-        Assert.NotNull(response);
-        Assert.Equal(StatusCodes.Status403Forbidden, response.Results[0].Status);
+        var results = JsonSerializer.Deserialize<BatchEntryResult[]>(body, CommonJsonOptions.Default);
+        Assert.NotNull(results);
+        Assert.Equal(StatusCodes.Status403Forbidden, results[0].Status);
     }
 
     [Fact]
-    public async Task RecursiveBatchCallReturnsBadRequest()
+    public async Task EmptyBatchReturnsBadRequest()
     {
         await using var host = await CreateTestHostAsync();
 
-        var request = new BatchRequest
-        {
-            Operations = [new BatchOperation { Method = "POST", Path = "/api/batch" }],
-        };
-
-        var (status, _) = await SendBatchAsync(host, request, user: "alice", permissions: []);
+        var (status, _) = await SendBatchAsync(host, [], user: "alice", permissions: []);
 
         Assert.Equal(StatusCodes.Status400BadRequest, status);
     }
 
     [Fact]
-    public async Task ExceedingMaxOperationsReturnsBadRequest()
+    public async Task DuplicateIdsAcrossNestedEntriesReturnBadRequest()
+    {
+        await using var host = await CreateTestHostAsync();
+
+        BatchEntry[] entries =
+        [
+            new BatchEntry { Id = "dup", Method = "GET", Path = "/api/test/echo?msg=1" },
+            new BatchEntry
+            {
+                Kind = BatchEntryKind.Transaction,
+                Operations = [new BatchEntry { Id = "dup", Method = "GET", Path = "/api/test/echo?msg=2" }],
+            },
+        ];
+
+        var (status, _) = await SendBatchAsync(host, entries, user: "alice", permissions: []);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+    }
+
+    [Fact]
+    public async Task RecursiveBatchCallInsideTransactionReturnsBadRequest()
+    {
+        await using var host = await CreateTestHostAsync();
+
+        BatchEntry[] entries =
+        [
+            new BatchEntry
+            {
+                Kind = BatchEntryKind.Transaction,
+                Operations = [new BatchEntry { Method = "POST", Path = "/api/batch" }],
+            },
+        ];
+
+        var (status, _) = await SendBatchAsync(host, entries, user: "alice", permissions: []);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+    }
+
+    [Fact]
+    public async Task ExceedingMaxOperationsAcrossNestedTransactionsReturnsBadRequest()
     {
         await using var host = await CreateTestHostAsync(maxOperations: 2);
 
-        var request = new BatchRequest
-        {
-            Operations =
-            [
-                new BatchOperation { Method = "GET", Path = "/api/test/echo?msg=1" },
-                new BatchOperation { Method = "GET", Path = "/api/test/echo?msg=2" },
-                new BatchOperation { Method = "GET", Path = "/api/test/echo?msg=3" },
-            ],
-        };
+        BatchEntry[] entries =
+        [
+            new BatchEntry { Method = "GET", Path = "/api/test/echo?msg=1" },
+            new BatchEntry
+            {
+                Kind = BatchEntryKind.Transaction,
+                Operations =
+                [
+                    new BatchEntry { Method = "GET", Path = "/api/test/echo?msg=2" },
+                    new BatchEntry { Method = "GET", Path = "/api/test/echo?msg=3" },
+                ],
+            },
+        ];
 
-        var (status, _) = await SendBatchAsync(host, request, user: "alice", permissions: []);
+        var (status, _) = await SendBatchAsync(host, entries, user: "alice", permissions: []);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, status);
+    }
+
+    [Fact]
+    public async Task ExceedingMaxTransactionDepthReturnsBadRequest()
+    {
+        await using var host = await CreateTestHostAsync(maxTransactionDepth: 1);
+
+        BatchEntry[] entries =
+        [
+            new BatchEntry
+            {
+                Kind = BatchEntryKind.Transaction,
+                Operations =
+                [
+                    new BatchEntry
+                    {
+                        Kind = BatchEntryKind.Transaction,
+                        Operations = [new BatchEntry { Method = "GET", Path = "/api/test/echo?msg=1" }],
+                    },
+                ],
+            },
+        ];
+
+        var (status, _) = await SendBatchAsync(host, entries, user: "alice", permissions: []);
 
         Assert.Equal(StatusCodes.Status400BadRequest, status);
     }
@@ -235,24 +302,21 @@ public sealed class BatchingTests
     {
         await using var host = await CreateTestHostAsync();
 
-        var request = new BatchRequest
-        {
-            Operations = [new BatchOperation { Method = "GET", Path = "/api/test/echo?msg=1" }],
-        };
+        BatchEntry[] entries = [new BatchEntry { Method = "GET", Path = "/api/test/echo?msg=1" }];
 
-        var (status, _) = await SendBatchAsync(host, request, user: null, permissions: []);
+        var (status, _) = await SendBatchAsync(host, entries, user: null, permissions: []);
 
         Assert.Equal(StatusCodes.Status401Unauthorized, status);
     }
 
-    private static List<ValidationResult> Validate(BatchRequest request)
+    private static List<ValidationResult> Validate(BatchEntry entry)
     {
         var results = new List<ValidationResult>();
-        Validator.TryValidateObject(request, new ValidationContext(request), results, validateAllProperties: true);
+        Validator.TryValidateObject(entry, new ValidationContext(entry), results, validateAllProperties: true);
         return results;
     }
 
-    private static async Task<TestHost> CreateTestHostAsync(int maxOperations = 100)
+    private static async Task<TestHost> CreateTestHostAsync(int maxOperations = 100, int maxTransactionDepth = 8)
     {
         var server = new InMemoryServer();
         var builder = WebApplication.CreateBuilder();
@@ -261,7 +325,11 @@ public sealed class BatchingTests
         builder.Services.AddSingleton<IServer>(server);
         builder.Services.AddDbContext<StubBatchDbContext>();
         builder.Services.AddScoped<ScopeToken>();
-        builder.Services.AddBatchTransactions<StubBatchDbContext>(options => options.MaxOperations = maxOperations);
+        builder.Services.AddBatchTransactions<StubBatchDbContext>(options =>
+        {
+            options.MaxOperations = maxOperations;
+            options.MaxTransactionDepth = maxTransactionDepth;
+        });
         builder.Services.AddPermissionAuthorization();
         builder.Services
             .AddAuthentication(HeaderAuthHandler.SchemeName)
@@ -291,11 +359,11 @@ public sealed class BatchingTests
 
     private static async Task<(int StatusCode, string Body)> SendBatchAsync(
         TestHost host,
-        BatchRequest request,
+        IReadOnlyList<BatchEntry> entries,
         string? user,
         string[] permissions)
     {
-        var json = JsonSerializer.Serialize(request, CommonJsonOptions.Default);
+        var json = JsonSerializer.Serialize(entries, CommonJsonOptions.Default);
         var bytes = Encoding.UTF8.GetBytes(json);
 
         using var requestStream = new MemoryStream(bytes, writable: false);
