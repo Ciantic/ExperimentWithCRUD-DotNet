@@ -89,6 +89,7 @@ public sealed record Invoice
 
     public Seller? Seller { get; init; }
 
+    [DbInclude]
     public List<InvoiceRow> Rows { get; init; } = [];
 }
 
