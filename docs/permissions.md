@@ -1,7 +1,8 @@
 # Permissions
 
 Permission names use `{entity}:{action}`, where the entity is the lowercased CLR
-type name. `Invoice` therefore uses `invoice:patch` and `invoice:insert`.
+type name. `Invoice` therefore uses `invoice:patch`, `invoice:insert`, and
+`invoice:query`.
 
 ## Decorating endpoints
 
@@ -37,8 +38,17 @@ public sealed class InvoicePatchController(IInvoiceDbContext dbContext) : Contro
 `TenantProperty` names the property on each body item that carries the tenant; it
 defaults to `TenantId`, so it can be omitted for the usual shape.
 
-Generated PATCH/INSERT controllers already carry the correct attributes — you
-only add attributes to hand-written endpoints.
+Generated PATCH, INSERT, and QUERY controllers already carry the correct
+attributes — you only add attributes to hand-written endpoints.
+
+For generated `GET` query endpoints (`[QueryableEndpoint]`):
+
+- The tenant is read from the top-level (AND-level) `tenantId` filter via
+  `IQueryTenantProvider`. Callers without a global `{entity}:query` claim must
+  supply a top-level `tenantId` filter or receive `403`.
+- Any active `include` branches also add `{target}:query` to the required
+  permissions (via `IQueryPermissionProvider`), so every included entity is
+  authorized too. See [querying.md](querying.md) for details.
 
 ### Attribute arguments must be constants
 

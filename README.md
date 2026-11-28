@@ -13,7 +13,7 @@ Directory.Packages.props      Central Package Management (single source for NuGe
 src/
   Common/                     # shared infrastructure, Present<T>, DB contracts, authorization
     Common.csproj
-  Common.SourceGenerator/     # Roslyn generator for patch/insert contracts
+  Common.SourceGenerator/     # Roslyn generators for patch/insert/query contracts and controllers
     Common.SourceGenerator.csproj
   Common.SourceGenerator.Tests/
   Common.Tests/
@@ -161,7 +161,8 @@ claims; mock Bob has only tenant permissions — `invoice:patch` in Acme and
 `invoice:insert` in Globex.
 
 See [docs/permissions.md](docs/permissions.md) for usage, granting permissions,
-and setup.
+and setup, and [docs/querying.md](docs/querying.md) for `[DbQueryable]`,
+`[QueryableEndpoint]`, filters, ordering, and `include`.
 
 ```bash
 curl -X PATCH http://localhost:5000/api/invoices \
