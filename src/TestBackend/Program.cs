@@ -46,6 +46,7 @@ public static class Program
             Configure(options, testDatabase, connectionString));
 
         builder.Services.AddInvoiceService<AppDbContext>();
+        builder.Services.AddBatchTransactions<AppDbContext>();
 
         // AppDbContext covers both models; expose it under the contracts consumers ask for.
         builder.Services.AddScoped<UserDbContext>(sp => sp.GetRequiredService<AppDbContext>());
@@ -94,6 +95,8 @@ public static class Program
             useTestDatabase ? "a disposable PgTestServer database" : "the configured PostgreSQL database");
 
         app.UseAuthentication();
+        app.UseBatching();
+        app.UseRouting();
         app.UseAuthorization();
 
         app.MapGet("/", () => "Hello World!");

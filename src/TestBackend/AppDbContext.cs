@@ -1,3 +1,4 @@
+using Common.Batching;
 using InvoiceService;
 using InvoiceService.Models;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ namespace TestBackend;
 /// database, which keeps <c>EnsureCreated</c> and the generated DDL coherent.
 /// </summary>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
-    : UserDbContext(options), IInvoiceDbContext
+    : UserDbContext(options), IInvoiceDbContext, IBatchDbContext
 {
     // Tenants comes from UserDbContext, which already satisfies the contract member.
     public DbSet<Customer> Customers => Set<Customer>();
