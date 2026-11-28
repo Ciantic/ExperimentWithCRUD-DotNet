@@ -1,4 +1,4 @@
-# ExampleInvoicingApp
+# Example CRUD Generators
 
 Showcase for Roslyn **source generators** (`Common` + `Common.SourceGenerator`) that emit patch, insert, and query contracts and ASP.NET Core controllers from domain models. `InvoiceService` is an example service module included for demonstration—removing it to build a different domain leaves core infrastructure, `UserService`, and all core/generator tests (`Common.Tests`, `Common.SourceGenerator.Tests`) intact.
 
