@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ApiError } from "./errors.js";
+import type { ApiError } from "./errors.ts";
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 

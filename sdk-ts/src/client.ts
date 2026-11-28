@@ -7,14 +7,14 @@ import {
   NotFoundError,
   UnauthorizedError,
   UnexpectedApiError,
-} from "./errors.js";
+} from "./errors.ts";
 import {
   type BatchEntry,
   type BatchEntryResult,
   BatchEntryResultSchema,
   type ProblemDetails,
   type ValidationProblemDetails,
-} from "./generated/types.js";
+} from "./generated/types.ts";
 import type {
   AnyOperation,
   BatchChild,
@@ -22,7 +22,7 @@ import type {
   ErrorMatcher,
   HttpOperation,
   TransactionOperation,
-} from "./operations.js";
+} from "./operations.ts";
 
 export type ApiClientOptions = {
   readonly baseUrl: string;

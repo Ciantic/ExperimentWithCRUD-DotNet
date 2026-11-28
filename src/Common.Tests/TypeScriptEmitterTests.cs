@@ -12,7 +12,7 @@ public sealed class TypeScriptEmitterTests
         var emitter = new TypeScriptEmitter();
         var output = emitter.Emit([typeof(SampleContract)]);
 
-        Assert.Contains("import type { Brand } from \"../primitives/Brand.js\";", output, StringComparison.Ordinal);
+        Assert.Contains("import type { Brand } from \"../primitives/Brand.ts\";", output, StringComparison.Ordinal);
         Assert.Contains("export type SampleId = string & Brand<\"SampleId\">;", output, StringComparison.Ordinal);
         Assert.Contains("export const SampleIdSchema = z.uuid().brand<\"SampleId\">();", output, StringComparison.Ordinal);
         Assert.Contains("export type SampleValue = string & Brand<\"SampleValue\">;", output, StringComparison.Ordinal);

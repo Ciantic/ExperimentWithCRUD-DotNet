@@ -1,4 +1,4 @@
-import type { ProblemDetails, ValidationProblemDetails } from "./generated/types.js";
+import type { ProblemDetails, ValidationProblemDetails } from "./generated/types.ts";
 
 /**
  * Base class for all typed HTTP / domain errors returned by the API.

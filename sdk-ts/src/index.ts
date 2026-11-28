@@ -1,6 +1,6 @@
-export type { Brand } from "./primitives/Brand.js";
-export * from "./errors.js";
-export * from "./operations.js";
-export * from "./client.js";
-export * from "./generated/types.js";
-export * from "./generated/operations.js";
+export type { Brand } from "./primitives/Brand.ts";
+export * from "./errors.ts";
+export * from "./operations.ts";
+export * from "./client.ts";
+export * from "./generated/types.ts";
+export * from "./generated/operations.ts";

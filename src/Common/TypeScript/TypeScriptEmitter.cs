@@ -23,7 +23,7 @@ namespace Common.TypeScript;
 public sealed record TypeScriptEmitOptions
 {
     /// <summary>Relative import path to <c>Brand</c> from the generated file.</summary>
-    public string BrandImportPath { get; init; } = "../primitives/Brand.js";
+    public string BrandImportPath { get; init; } = "../primitives/Brand.ts";
 }
 
 /// <summary>
@@ -118,7 +118,7 @@ public sealed class TypeScriptEmitter
         }
         if (_usesSelectedFields)
         {
-            header.AppendLine("import type { SelectedFields } from \"../operations.js\";");
+            header.AppendLine("import type { SelectedFields } from \"../operations.ts\";");
         }
         header.AppendLine();
         header.Append(body);
@@ -336,10 +336,10 @@ public sealed class TypeScriptEmitter
         errorImports.AddRange(builtinErrorsUsed.OrderBy(n => n, StringComparer.Ordinal));
         if (errorImports.Count > 0)
         {
-            header.Append("import { ").Append(string.Join(", ", errorImports)).AppendLine(" } from \"../errors.js\";");
+            header.Append("import { ").Append(string.Join(", ", errorImports)).AppendLine(" } from \"../errors.ts\";");
         }
 
-        header.AppendLine("import { encodeQueryString, type HttpOperation } from \"../operations.js\";");
+        header.AppendLine("import { encodeQueryString, type HttpOperation } from \"../operations.ts\";");
 
         var allTypeImports = typeImports
             .Select(t => $"type {t}")
@@ -348,7 +348,7 @@ public sealed class TypeScriptEmitter
             .ToArray();
         if (allTypeImports.Length > 0)
         {
-            header.Append("import { ").Append(string.Join(", ", allTypeImports)).AppendLine(" } from \"./types.js\";");
+            header.Append("import { ").Append(string.Join(", ", allTypeImports)).AppendLine(" } from \"./types.ts\";");
         }
 
         header.AppendLine();
