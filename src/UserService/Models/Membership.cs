@@ -11,9 +11,11 @@ namespace UserService.Models;
 [DbInsertable]
 public sealed record Membership
 {
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required Guid UserId { get; init; }
 
     [DbTenant]
+    [DbQueryOps(Op.Eq)]
     public required TenantId TenantId { get; init; }
 
     /// <summary>

@@ -10,6 +10,7 @@ namespace UserService.Models;
 public sealed record Tenant
 {
     [Key]
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required TenantId Id { get; init; }
 
     public required string Name { get; init; }

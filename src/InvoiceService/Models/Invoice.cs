@@ -21,24 +21,31 @@ public sealed record Invoice
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required InvoiceId Id { get; init; }
 
     [DbTenant]
+    [DbQueryOps(Op.Eq)]
     public required TenantId TenantId { get; init; }
 
     [RegularExpression(
         @"^[A-Za-z0-9]+$",
         ErrorMessage = "Invoice number must be alphanumeric without spaces.")]
+    [DbQueryOps(Op.Eq, Op.Any, Op.StartsWith, Op.ILike, Op.IsNull)]
     public string? Number { get; init; }
 
+    [DbQueryOps(Op.Eq, Op.Neq, Op.Any, Op.IsNull)]
     public CustomerId? CustomerId { get; init; }
 
+    [DbQueryOps(Op.Eq, Op.Any)]
     public SellerId? SellerId { get; init; }
 
     public LanguageCode? Language { get; init; }
 
+    [DbQueryOps(Op.Eq, Op.Gt, Op.Gte, Op.Lt, Op.Lte, Op.IsNull)]
     public DateOnly? IssueDate { get; init; }
 
+    [DbQueryOps(Op.Eq, Op.Gt, Op.Gte, Op.Lt, Op.Lte, Op.IsNull)]
     public DateOnly? DueDate { get; init; }
 
     /// <summary>Maintained by the <c>invoice_totals</c> trigger.</summary>
@@ -51,12 +58,14 @@ public sealed record Invoice
 
     /// <summary>Generated column: <c>net_amount + tax_amount</c>.</summary>
     [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+    [DbQueryOps(Op.Eq, Op.Gt, Op.Gte, Op.Lt, Op.Lte)]
     public Money TotalAmount { get; init; }
 
     public string? Notes { get; init; }
 
     [DbCreatedAt]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    [DbQueryOps(Op.Gt, Op.Gte, Op.Lt, Op.Lte)]
     public required DateTimeOffset CreatedAt { get; init; }
 
     [DbUpdatedAt]
@@ -64,6 +73,7 @@ public sealed record Invoice
     public required DateTimeOffset UpdatedAt { get; init; }
 
     [DbDeletedAt]
+    [DbQueryOps(Op.IsNull)]
     public DateTimeOffset? DeletedAt { get; init; }
 
     /// <summary>Optimistic concurrency token, bumped by database triggers.</summary>

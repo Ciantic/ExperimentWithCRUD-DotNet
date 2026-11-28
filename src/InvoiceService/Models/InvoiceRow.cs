@@ -17,11 +17,14 @@ public sealed record InvoiceRow
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required InvoiceRowId Id { get; init; }
 
     [DbTenant]
+    [DbQueryOps(Op.Eq)]
     public required TenantId TenantId { get; init; }
 
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required InvoiceId InvoiceId { get; init; }
 
     public string? Description { get; init; }

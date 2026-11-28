@@ -42,6 +42,59 @@ public sealed class DbDeletedAtAttribute : Attribute
 {
 }
 
+/// <summary>Filter operators allowed on a queryable entity property.</summary>
+public enum Op
+{
+    /// <summary>Equal to a single value (<c>=</c>).</summary>
+    Eq,
+
+    /// <summary>Not equal to a single value (<c>!=</c>).</summary>
+    Neq,
+
+    /// <summary>Matches any value in an array (<c>= ANY</c> / <c>IN</c>).</summary>
+    Any,
+
+    /// <summary>Matches no value in an array (<c>!= ALL</c> / <c>NOT IN</c>).</summary>
+    NotAny,
+
+    /// <summary>Greater than a single value (<c>&gt;</c>).</summary>
+    Gt,
+
+    /// <summary>Greater than or equal to a single value (<c>&gt;=</c>).</summary>
+    Gte,
+
+    /// <summary>Less than a single value (<c>&lt;</c>).</summary>
+    Lt,
+
+    /// <summary>Less than or equal to a single value (<c>&lt;=</c>).</summary>
+    Lte,
+
+    /// <summary>Contains a substring.</summary>
+    Contains,
+
+    /// <summary>Starts with a prefix.</summary>
+    StartsWith,
+
+    /// <summary>Ends with a suffix.</summary>
+    EndsWith,
+
+    /// <summary>Matches a SQL <c>LIKE</c> pattern.</summary>
+    Like,
+
+    /// <summary>Matches a case-insensitive PostgreSQL <c>ILIKE</c> pattern.</summary>
+    ILike,
+
+    /// <summary>Checks whether the value is null or non-null (<c>IS [NOT] NULL</c>).</summary>
+    IsNull,
+}
+
+/// <summary>Declares the query filter operators allowed for the annotated property.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbQueryOpsAttribute(params Op[] ops) : Attribute
+{
+    public IReadOnlyList<Op> Ops { get; } = ops;
+}
+
 /// <summary>Generates a PATCH controller for the annotated entity.</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
 public sealed class PatchableEndpointAttribute(Type dbContextType, string route) : Attribute

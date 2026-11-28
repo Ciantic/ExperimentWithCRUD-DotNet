@@ -17,9 +17,11 @@ public sealed record Seller
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    [DbQueryOps(Op.Eq, Op.Any)]
     public required SellerId Id { get; init; }
 
     [DbTenant]
+    [DbQueryOps(Op.Eq)]
     public required TenantId TenantId { get; init; }
 
     public required string Name { get; init; }
