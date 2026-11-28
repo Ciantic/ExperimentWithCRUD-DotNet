@@ -13,6 +13,7 @@ namespace InvoiceService.Models;
 [Index(nameof(InvoiceId))]
 [DbPatchable]
 [DbInsertable]
+[DbQueryable]
 public sealed record InvoiceRow
 {
     [Key]
