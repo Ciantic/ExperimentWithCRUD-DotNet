@@ -349,5 +349,10 @@ async function readJsonOrUndefined(response: Response): Promise<unknown> {
     return undefined;
   }
 
-  return JSON.parse(text) as unknown;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("json")) {
+    return JSON.parse(text) as unknown;
+  }
+
+  return text;
 }

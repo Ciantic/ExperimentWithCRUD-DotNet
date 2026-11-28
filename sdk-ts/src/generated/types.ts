@@ -13,7 +13,7 @@ export type BatchEntry = {
   abortParentOnFailure: boolean;
   isTransaction: boolean;
 };
-export const BatchEntrySchema: z.ZodType<BatchEntry> = z.object({
+export const BatchEntrySchema: z.ZodType<BatchEntry, unknown> = z.object({
   id: z.exactOptional(z.string().nullable()),
   kind: z.exactOptional(z.string().nullable()),
   method: z.exactOptional(z.string().nullable()),
@@ -32,7 +32,7 @@ export type BatchEntryResult = {
   committed?: boolean | null;
   results?: BatchEntryResult[] | null;
 };
-export const BatchEntryResultSchema: z.ZodType<BatchEntryResult> = z.object({
+export const BatchEntryResultSchema: z.ZodType<BatchEntryResult, unknown> = z.object({
   id: z.exactOptional(z.string().nullable()),
   kind: z.string(),
   status: z.exactOptional(z.number().int().nullable()),
@@ -50,7 +50,7 @@ export type ValidationProblemDetails = {
   errors: Record<string, string[]>;
   extensions: Record<string, unknown>;
 };
-export const ValidationProblemDetailsSchema: z.ZodType<ValidationProblemDetails> = z.object({
+export const ValidationProblemDetailsSchema: z.ZodType<ValidationProblemDetails, unknown> = z.object({
   type: z.exactOptional(z.string().nullable()),
   title: z.exactOptional(z.string().nullable()),
   status: z.exactOptional(z.number().int().nullable()),
@@ -69,7 +69,7 @@ export const CustomerFieldSchema: z.ZodType<CustomerField> = z.enum(["id", "tena
 export type CustomerReferenceInclude = {
   select?: CustomerField[] | null;
 };
-export const CustomerReferenceIncludeSchema: z.ZodType<CustomerReferenceInclude> = z.object({
+export const CustomerReferenceIncludeSchema: z.ZodType<CustomerReferenceInclude, unknown> = z.object({
   select: z.exactOptional(z.array(CustomerFieldSchema).nullable()),
 });
 
@@ -92,7 +92,7 @@ export type InvoiceRowFilter = {
   invoiceId?: { eq?: InvoiceId; any?: InvoiceId[] };
   tenantId?: { eq?: TenantId };
 };
-export const InvoiceRowFilterSchema: z.ZodType<InvoiceRowFilter> = z.object({
+export const InvoiceRowFilterSchema: z.ZodType<InvoiceRowFilter, unknown> = z.object({
   and: z.exactOptional(z.lazy(() => z.array(InvoiceRowFilterSchema))),
   or: z.exactOptional(z.lazy(() => z.array(InvoiceRowFilterSchema))),
   id: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceRowIdSchema), any: z.exactOptional(z.array(InvoiceRowIdSchema)) })),
@@ -110,7 +110,7 @@ export type InvoiceRowQuery = {
   limit?: number | null;
   offset?: number | null;
 };
-export const InvoiceRowQuerySchema: z.ZodType<InvoiceRowQuery> = z.object({
+export const InvoiceRowQuerySchema: z.ZodType<InvoiceRowQuery, unknown> = z.object({
   select: z.exactOptional(z.array(InvoiceRowFieldSchema).nullable()),
   filters: z.exactOptional(InvoiceRowFilterSchema.nullable()),
   orderBy: z.exactOptional(z.array(InvoiceRowOrderBySchema).nullable()),
@@ -122,7 +122,7 @@ export type InvoiceInclude = {
   customer?: CustomerReferenceInclude | null;
   rows?: InvoiceRowQuery | null;
 };
-export const InvoiceIncludeSchema: z.ZodType<InvoiceInclude> = z.object({
+export const InvoiceIncludeSchema: z.ZodType<InvoiceInclude, unknown> = z.object({
   customer: z.exactOptional(CustomerReferenceIncludeSchema.nullable()),
   rows: z.exactOptional(InvoiceRowQuerySchema.nullable()),
 });
@@ -140,7 +140,7 @@ export const MoneySchema = z.string().regex(/^-?\d+(?:\.\d{1,2})?$/).brand<"Mone
 export type InvoiceFilter = {
   and?: InvoiceFilter[];
   or?: InvoiceFilter[];
-  createdAt?: { gt?: string; gte?: string; lt?: string; lte?: string };
+  createdAt?: { gt?: Date; gte?: Date; lt?: Date; lte?: Date };
   customerId?: { eq?: CustomerId; neq?: CustomerId; any?: CustomerId[]; isNull?: boolean };
   deletedAt?: { isNull?: boolean };
   dueDate?: { eq?: string; gt?: string; gte?: string; lt?: string; lte?: string; isNull?: boolean };
@@ -154,10 +154,10 @@ export type InvoiceFilter = {
   tenantId?: { eq?: TenantId };
   totalAmount?: { eq?: Money; gt?: Money; gte?: Money; lt?: Money; lte?: Money };
 };
-export const InvoiceFilterSchema: z.ZodType<InvoiceFilter> = z.object({
+export const InvoiceFilterSchema: z.ZodType<InvoiceFilter, unknown> = z.object({
   and: z.exactOptional(z.lazy(() => z.array(InvoiceFilterSchema))),
   or: z.exactOptional(z.lazy(() => z.array(InvoiceFilterSchema))),
-  createdAt: z.exactOptional(z.object({ gt: z.exactOptional(z.iso.datetime({ offset: true })), gte: z.exactOptional(z.iso.datetime({ offset: true })), lt: z.exactOptional(z.iso.datetime({ offset: true })), lte: z.exactOptional(z.iso.datetime({ offset: true })) })),
+  createdAt: z.exactOptional(z.object({ gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))) })),
   customerId: z.exactOptional(z.object({ eq: z.exactOptional(CustomerIdSchema), neq: z.exactOptional(CustomerIdSchema), any: z.exactOptional(z.array(CustomerIdSchema)), isNull: z.exactOptional(z.boolean()) })),
   deletedAt: z.exactOptional(z.object({ isNull: z.exactOptional(z.boolean()) })),
   dueDate: z.exactOptional(z.object({ eq: z.exactOptional(z.iso.date()), gt: z.exactOptional(z.iso.date()), gte: z.exactOptional(z.iso.date()), lt: z.exactOptional(z.iso.date()), lte: z.exactOptional(z.iso.date()), isNull: z.exactOptional(z.boolean()) })),
@@ -183,7 +183,7 @@ export type InvoiceQuery = {
   limit?: number | null;
   offset?: number | null;
 };
-export const InvoiceQuerySchema: z.ZodType<InvoiceQuery> = z.object({
+export const InvoiceQuerySchema: z.ZodType<InvoiceQuery, unknown> = z.object({
   select: z.exactOptional(z.array(InvoiceFieldSchema).nullable()),
   include: z.exactOptional(InvoiceIncludeSchema.nullable()),
   filters: z.exactOptional(InvoiceFilterSchema.nullable()),
@@ -210,11 +210,11 @@ export type CustomerProjection = {
   eInvoiceAddress?: string | null;
   eInvoiceOperator?: string | null;
   language?: LanguageCode | null;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
   version?: number;
 };
-export const CustomerProjectionSchema: z.ZodType<CustomerProjection> = z.object({
+export const CustomerProjectionSchema: z.ZodType<CustomerProjection, unknown> = z.object({
   id: z.exactOptional(CustomerIdSchema),
   tenantId: z.exactOptional(TenantIdSchema),
   name: z.exactOptional(z.string()),
@@ -224,8 +224,8 @@ export const CustomerProjectionSchema: z.ZodType<CustomerProjection> = z.object(
   eInvoiceAddress: z.exactOptional(z.string().nullable()),
   eInvoiceOperator: z.exactOptional(z.string().nullable()),
   language: z.exactOptional(LanguageCodeSchema.nullable()),
-  createdAt: z.exactOptional(z.iso.datetime({ offset: true })),
-  updatedAt: z.exactOptional(z.iso.datetime({ offset: true })),
+  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
   version: z.exactOptional(z.number().int()),
 });
 
@@ -239,8 +239,8 @@ export type CustomerFields = {
   eInvoiceAddress: string | null;
   eInvoiceOperator: string | null;
   language: LanguageCode | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Date;
+  updatedAt: Date;
   version: number;
 };
 
@@ -269,11 +269,11 @@ export type InvoiceRowProjection = {
   netAmount?: Money;
   taxAmount?: Money;
   totalAmount?: Money;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
   version?: number;
 };
-export const InvoiceRowProjectionSchema: z.ZodType<InvoiceRowProjection> = z.object({
+export const InvoiceRowProjectionSchema: z.ZodType<InvoiceRowProjection, unknown> = z.object({
   id: z.exactOptional(InvoiceRowIdSchema),
   tenantId: z.exactOptional(TenantIdSchema),
   invoiceId: z.exactOptional(InvoiceIdSchema),
@@ -285,8 +285,8 @@ export const InvoiceRowProjectionSchema: z.ZodType<InvoiceRowProjection> = z.obj
   netAmount: z.exactOptional(MoneySchema),
   taxAmount: z.exactOptional(MoneySchema),
   totalAmount: z.exactOptional(MoneySchema),
-  createdAt: z.exactOptional(z.iso.datetime({ offset: true })),
-  updatedAt: z.exactOptional(z.iso.datetime({ offset: true })),
+  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
   version: z.exactOptional(z.number().int()),
 });
 
@@ -302,8 +302,8 @@ export type InvoiceRowFields = {
   netAmount: Money;
   taxAmount: Money;
   totalAmount: Money;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Date;
+  updatedAt: Date;
   version: number;
 };
 
@@ -329,14 +329,14 @@ export type InvoiceProjection = {
   taxAmount?: Money;
   totalAmount?: Money;
   notes?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-  deletedAt?: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+  deletedAt?: Date | null;
   version?: number;
   customer?: CustomerProjection | null;
   rows?: InvoiceRowProjection[];
 };
-export const InvoiceProjectionSchema: z.ZodType<InvoiceProjection> = z.object({
+export const InvoiceProjectionSchema: z.ZodType<InvoiceProjection, unknown> = z.object({
   id: z.exactOptional(InvoiceIdSchema),
   tenantId: z.exactOptional(TenantIdSchema),
   number: z.exactOptional(z.string().nullable()),
@@ -349,9 +349,9 @@ export const InvoiceProjectionSchema: z.ZodType<InvoiceProjection> = z.object({
   taxAmount: z.exactOptional(MoneySchema),
   totalAmount: z.exactOptional(MoneySchema),
   notes: z.exactOptional(z.string().nullable()),
-  createdAt: z.exactOptional(z.iso.datetime({ offset: true })),
-  updatedAt: z.exactOptional(z.iso.datetime({ offset: true })),
-  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).nullable()),
+  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
   version: z.exactOptional(z.number().int()),
   customer: z.exactOptional(CustomerProjectionSchema.nullable()),
   rows: z.exactOptional(z.array(InvoiceRowProjectionSchema)),
@@ -370,9 +370,9 @@ export type InvoiceFields = {
   taxAmount: Money;
   totalAmount: Money;
   notes: string | null;
-  createdAt: string;
-  updatedAt: string;
-  deletedAt: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
   version: number;
 };
 
@@ -399,7 +399,7 @@ export type ProblemDetails = {
   instance?: string | null;
   extensions: Record<string, unknown>;
 };
-export const ProblemDetailsSchema: z.ZodType<ProblemDetails> = z.object({
+export const ProblemDetailsSchema: z.ZodType<ProblemDetails, unknown> = z.object({
   type: z.exactOptional(z.string().nullable()),
   title: z.exactOptional(z.string().nullable()),
   status: z.exactOptional(z.number().int().nullable()),
@@ -418,10 +418,10 @@ export type InvoicePatch = {
   issueDate?: string | null;
   dueDate?: string | null;
   notes?: string | null;
-  deletedAt?: string | null;
+  deletedAt?: Date | null;
   version: number;
 };
-export const InvoicePatchSchema: z.ZodType<InvoicePatch> = z.object({
+export const InvoicePatchSchema: z.ZodType<InvoicePatch, unknown> = z.object({
   id: InvoiceIdSchema,
   tenantId: TenantIdSchema,
   number: z.exactOptional(z.string().nullable()),
@@ -431,7 +431,7 @@ export const InvoicePatchSchema: z.ZodType<InvoicePatch> = z.object({
   issueDate: z.exactOptional(z.iso.date().nullable()),
   dueDate: z.exactOptional(z.iso.date().nullable()),
   notes: z.exactOptional(z.string().nullable()),
-  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).nullable()),
+  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
   version: z.number().int(),
 });
 
@@ -445,11 +445,11 @@ export type InvoiceInsert = {
   issueDate?: string | null;
   dueDate?: string | null;
   notes?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  deletedAt?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+  deletedAt?: Date | null;
 };
-export const InvoiceInsertSchema: z.ZodType<InvoiceInsert> = z.object({
+export const InvoiceInsertSchema: z.ZodType<InvoiceInsert, unknown> = z.object({
   id: z.exactOptional(InvoiceIdSchema.nullable()),
   tenantId: TenantIdSchema,
   number: z.exactOptional(z.string().regex(new RegExp("^[A-Za-z0-9]\u002B$")).nullable()),
@@ -459,9 +459,9 @@ export const InvoiceInsertSchema: z.ZodType<InvoiceInsert> = z.object({
   issueDate: z.exactOptional(z.iso.date().nullable()),
   dueDate: z.exactOptional(z.iso.date().nullable()),
   notes: z.exactOptional(z.string().nullable()),
-  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).nullable()),
-  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).nullable()),
-  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).nullable()),
+  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
+  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
+  deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
 });
 
 export type LoginRequest = {
@@ -469,7 +469,7 @@ export type LoginRequest = {
   password: string;
   rememberMe: boolean;
 };
-export const LoginRequestSchema: z.ZodType<LoginRequest> = z.object({
+export const LoginRequestSchema: z.ZodType<LoginRequest, unknown> = z.object({
   username: z.string(),
   password: z.string(),
   rememberMe: z.boolean(),
@@ -479,7 +479,7 @@ export type MembershipPermissionsResponse = {
   tenantId: TenantId;
   permissions: string[];
 };
-export const MembershipPermissionsResponseSchema: z.ZodType<MembershipPermissionsResponse> = z.object({
+export const MembershipPermissionsResponseSchema: z.ZodType<MembershipPermissionsResponse, unknown> = z.object({
   tenantId: TenantIdSchema,
   permissions: z.array(z.string()),
 });
@@ -492,7 +492,7 @@ export type LoggedInUserResponse = {
   permissions: string[];
   memberships: MembershipPermissionsResponse[];
 };
-export const LoggedInUserResponseSchema: z.ZodType<LoggedInUserResponse> = z.object({
+export const LoggedInUserResponseSchema: z.ZodType<LoggedInUserResponse, unknown> = z.object({
   id: z.uuid(),
   username: z.exactOptional(z.string().nullable()),
   email: z.exactOptional(z.string().nullable()),

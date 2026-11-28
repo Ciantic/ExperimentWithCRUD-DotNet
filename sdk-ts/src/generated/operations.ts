@@ -27,7 +27,7 @@ export function invoiceQuery<const TQuery extends InvoiceQuery | undefined = und
     operationId: "invoiceQuery",
     method: "GET",
     path: "/api/invoices" + encodeQueryString(query),
-    responseSchema: z.array(InvoiceProjectionSchema) as unknown as z.ZodType<InvoiceSelected<TQuery>[]>,
+    responseSchema: z.array(InvoiceProjectionSchema) as unknown as z.ZodType<InvoiceSelected<TQuery>[], unknown>,
     errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }],
     ...(options?.id !== undefined ? { id: options.id } : {}),
   };

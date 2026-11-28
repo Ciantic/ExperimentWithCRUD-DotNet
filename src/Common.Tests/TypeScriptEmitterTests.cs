@@ -49,6 +49,32 @@ public sealed class TypeScriptEmitterTests
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EmitsTransformedOutputTypesSuchAsBigInt()
+    {
+        var emitter = new TypeScriptEmitter();
+        var output = emitter.Emit([typeof(BigIntContract)]);
+
+        Assert.Contains("export type BigCounter = bigint;", output, StringComparison.Ordinal);
+        Assert.Contains("export const BigCounterSchema = z.string().regex(/^\\d+$/).transform((s) => BigInt(s));", output, StringComparison.Ordinal);
+        Assert.Contains("export const BigIntContractSchema: z.ZodType<BigIntContract, unknown> = z.object({", output, StringComparison.Ordinal);
+    }
+
+    public readonly record struct BigCounter(long Value) : ITypeScriptType
+    {
+        public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
+        {
+            Name = nameof(BigCounter),
+            TypeScriptType = "bigint",
+            ZodSchema = "z.string().regex(/^\\d+$/).transform((s) => BigInt(s))",
+        };
+    }
+
+    public sealed record BigIntContract
+    {
+        public required BigCounter Count { get; init; }
+    }
+
     public readonly record struct SampleId(Guid Value) : IGuidId<SampleId>
     {
         public static SampleId From(Guid value) => new(value);

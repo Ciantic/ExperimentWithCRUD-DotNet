@@ -23,7 +23,7 @@ export type HttpOperation<TRes, TErr extends ApiError = never> = {
   readonly path: string;
   readonly id?: string;
   readonly body?: unknown;
-  readonly responseSchema: z.ZodType<TRes>;
+  readonly responseSchema: z.ZodType<TRes, unknown>;
   readonly errors: readonly ErrorMatcher<TErr>[];
 };
 

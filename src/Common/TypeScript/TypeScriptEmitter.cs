@@ -218,7 +218,7 @@ public sealed class TypeScriptEmitter
                 typeImports.Add(selectedName);
                 CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
                 resTsType = $"{selectedName}<TQuery>[]";
-                resZodSchema = $"{ToZodSchema(successResponse!.Type!, false, false)} as unknown as z.ZodType<{resTsType}>";
+                resZodSchema = $"{ToZodSchema(successResponse!.Type!, false, false)} as unknown as z.ZodType<{resTsType}, unknown>";
             }
             else
             {
@@ -608,7 +608,7 @@ public sealed class TypeScriptEmitter
         }
         sb.AppendLine("};");
 
-        sb.Append("export const ").Append(name).Append("Schema: z.ZodType<").Append(name).AppendLine("> = z.object({");
+        sb.Append("export const ").Append(name).Append("Schema: z.ZodType<").Append(name).AppendLine(", unknown> = z.object({");
         foreach (var line in zodLines)
         {
             sb.AppendLine(line);
@@ -748,7 +748,7 @@ public sealed class TypeScriptEmitter
         }
         sb.AppendLine("};");
 
-        sb.Append("export const ").Append(name).Append("Schema: z.ZodType<").Append(name).AppendLine("> = z.object({");
+        sb.Append("export const ").Append(name).Append("Schema: z.ZodType<").Append(name).AppendLine(", unknown> = z.object({");
         foreach (var line in zodLines)
         {
             sb.AppendLine(line);
@@ -981,10 +981,14 @@ public sealed class TypeScriptEmitter
             return named;
         }
 
-        if (type == typeof(string) || type == typeof(Guid) || type == typeof(DateOnly)
-            || type == typeof(DateTimeOffset) || type == typeof(DateTime))
+        if (type == typeof(string) || type == typeof(Guid) || type == typeof(DateOnly))
         {
             return "string";
+        }
+
+        if (type == typeof(DateTimeOffset) || type == typeof(DateTime))
+        {
+            return "Date";
         }
 
         if (type == typeof(bool))
@@ -1046,11 +1050,11 @@ public sealed class TypeScriptEmitter
         }
         if (type == typeof(DateTimeOffset))
         {
-            return "z.iso.datetime({ offset: true })";
+            return "z.iso.datetime({ offset: true }).transform((s) => new Date(s))";
         }
         if (type == typeof(DateTime))
         {
-            return "z.iso.datetime()";
+            return "z.iso.datetime().transform((s) => new Date(s))";
         }
         if (IsIntegerType(type))
         {
