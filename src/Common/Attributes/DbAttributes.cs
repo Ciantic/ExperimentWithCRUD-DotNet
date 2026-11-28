@@ -24,6 +24,12 @@ public sealed class DbOrderAttribute : Attribute
 {
 }
 
+/// <summary>Marks a navigation property as opt-in for <c>include</c> on a queryable entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbIncludeAttribute : Attribute
+{
+}
+
 /// <summary>Marks the optimistic concurrency version of an entity.</summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
 public sealed class DbVersionAttribute : Attribute

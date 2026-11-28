@@ -238,6 +238,143 @@ public sealed class WidgetQueryControllerTests
         Assert.IsType<BadRequestObjectResult>(overLimit);
     }
 
+    [Fact]
+    public void IncludeCollectsPermissionsAndValidatesDepthAndNestedLimits()
+    {
+        var query = QueryPayloadDecoder.Decode<WidgetQuery>("""
+            {
+              "select": ["id"],
+              "include": {
+                "category": { "select": ["title"] },
+                "items": { "select": ["id", "amount"], "limit": 5 }
+              }
+            }
+            """);
+
+        var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        query.CollectIncludedPermissions(permissions);
+        Assert.Contains("widgetcategory:query", permissions);
+        Assert.Contains("widgetitem:query", permissions);
+        Assert.False(query.ExceedsLimit(25));
+
+        // Nested limit > MaxLimit
+        var overNested = QueryPayloadDecoder.Decode<WidgetQuery>("""
+            {
+              "include": {
+                "items": { "limit": 26 }
+              }
+            }
+            """);
+        Assert.True(overNested.ExceedsLimit(25));
+
+        // Include depth > QueryDefaults.MaxIncludeDepth (3):
+        // Widget -> Category (1) -> Widgets (2) -> Category (3) -> Widgets (4)
+        var tooDeep = QueryPayloadDecoder.Decode<WidgetQuery>("""
+            {
+              "include": {
+                "category": {
+                  "include": {
+                    "widgets": {
+                      "include": {
+                        "category": {
+                          "include": {
+                            "widgets": { "select": ["id"] }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """);
+        var errors = tooDeep.Validate(new System.ComponentModel.DataAnnotations.ValidationContext(tooDeep)).ToList();
+        Assert.Contains(errors, e => e.ErrorMessage?.Contains("Include depth", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task QueryAsyncIncludesReferenceAndFilteredCollectionAgainstPostgres()
+    {
+        await using var testContext = await CreateContextAsync();
+        var context = testContext.Context;
+        var tenant = Guid.NewGuid();
+        var t0 = new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var cat = new WidgetCategory { Id = Guid.NewGuid(), Title = "Hardware" };
+        var wWithCat = new Widget
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000101"),
+            TenantId = tenant,
+            Status = "open",
+            Name = "First",
+            Total = 500m,
+            CreatedAt = t0,
+            CategoryId = cat.Id,
+            Items =
+            [
+                new WidgetItem { Id = Guid.Parse("00000000-0000-0000-0000-000000001001"), WidgetId = Guid.Parse("00000000-0000-0000-0000-000000000101"), Label = "Bolt", Amount = 10m },
+                new WidgetItem { Id = Guid.Parse("00000000-0000-0000-0000-000000001002"), WidgetId = Guid.Parse("00000000-0000-0000-0000-000000000101"), Label = "Nut", Amount = 250m },
+                new WidgetItem { Id = Guid.Parse("00000000-0000-0000-0000-000000001003"), WidgetId = Guid.Parse("00000000-0000-0000-0000-000000000101"), Label = "Gear", Amount = 150m },
+            ],
+        };
+        var wNoCat = new Widget
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000102"),
+            TenantId = tenant,
+            Status = "open",
+            Name = "Second",
+            Total = 100m,
+            CreatedAt = t0.AddHours(1),
+            CategoryId = null,
+            Items = [],
+        };
+
+        context.WidgetCategories.Add(cat);
+        context.Widgets.AddRange(wWithCat, wNoCat);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var controller = new WidgetQueryController(context);
+        var query = QueryPayloadDecoder.Decode<WidgetQuery>($$"""
+            {
+              "select": ["id", "name"],
+              "include": {
+                "category": { "select": ["title"] },
+                "items": {
+                  "select": ["label", "amount"],
+                  "filters": { "amount__gte": 100 },
+                  "orderBy": ["amount desc"],
+                  "limit": 1
+                }
+              },
+              "filters": { "tenantId": "{{tenant}}" },
+              "orderBy": ["name asc"]
+            }
+            """);
+
+        var ok = Assert.IsType<OkObjectResult>(await controller.QueryAsync(query, CancellationToken.None));
+        var rows = Assert.IsAssignableFrom<List<WidgetProjection>>(ok.Value);
+        Assert.Equal(2, rows.Count);
+
+        var serialized = JsonSerializer.Serialize(rows, CommonJsonOptions.Default);
+        using var doc = JsonDocument.Parse(serialized);
+
+        var first = doc.RootElement[0];
+        Assert.Equal("First", first.GetProperty("name").GetString());
+        Assert.Equal("Hardware", first.GetProperty("category").GetProperty("title").GetString());
+        Assert.False(first.GetProperty("category").TryGetProperty("id", out _));
+        var firstItems = first.GetProperty("items");
+        Assert.Equal(1, firstItems.GetArrayLength());
+        Assert.Equal("Nut", firstItems[0].GetProperty("label").GetString());
+        Assert.Equal(250m, firstItems[0].GetProperty("amount").GetDecimal());
+        Assert.False(firstItems[0].TryGetProperty("id", out _));
+
+        var second = doc.RootElement[1];
+        Assert.Equal("Second", second.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("category").ValueKind);
+        Assert.Equal(0, second.GetProperty("items").GetArrayLength());
+    }
+
     private static async Task<TestDbContextScope> CreateContextAsync()
     {
         var server = await PgtestServer.StartAsync();

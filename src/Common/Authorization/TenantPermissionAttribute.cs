@@ -42,8 +42,18 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
             return;
         }
 
-        // A global permission applies in every tenant, so no lookup is needed.
-        if (user.HasPermission(Permission))
+        var requiredPermissions = GetRequiredPermissions(context.ActionArguments);
+        var missingGlobalPermissions = new List<string>();
+        foreach (var requiredPermission in requiredPermissions)
+        {
+            if (!user.HasPermission(requiredPermission))
+            {
+                missingGlobalPermissions.Add(requiredPermission);
+            }
+        }
+
+        // Global permissions apply in every tenant, so no lookup is needed when all are granted.
+        if (missingGlobalPermissions.Count == 0)
         {
             await next().ConfigureAwait(false);
             return;
@@ -54,7 +64,7 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
                 "Tenant-scoped permissions are not configured. Register an "
                 + nameof(ITenantPermissionChecker)
                 + " implementation, for example with AddUserService<TContext>(), or grant the user the global '"
-                + Permission
+                + missingGlobalPermissions[0]
                 + "' permission.");
 
         if (!TryGetTenantIds(context.ActionArguments, out var tenantIds))
@@ -65,18 +75,36 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
 
         foreach (var tenantId in tenantIds)
         {
-            var allowed = await checker
-                .HasPermissionAsync(user, tenantId, Permission, context.HttpContext.RequestAborted)
-                .ConfigureAwait(false);
-
-            if (!allowed)
+            foreach (var requiredPermission in missingGlobalPermissions)
             {
-                context.Result = new ForbidResult();
-                return;
+                var allowed = await checker
+                    .HasPermissionAsync(user, tenantId, requiredPermission, context.HttpContext.RequestAborted)
+                    .ConfigureAwait(false);
+
+                if (!allowed)
+                {
+                    context.Result = new ForbidResult();
+                    return;
+                }
             }
         }
 
         await next().ConfigureAwait(false);
+    }
+
+    private HashSet<string> GetRequiredPermissions(IDictionary<string, object?> arguments)
+    {
+        var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Permission };
+
+        foreach (var argument in arguments.Values)
+        {
+            if (argument is IQueryPermissionProvider permissionProvider)
+            {
+                permissionProvider.CollectIncludedPermissions(permissions);
+            }
+        }
+
+        return permissions;
     }
 
     private bool TryGetTenantIds(IDictionary<string, object?> arguments, out List<object> tenantIds)

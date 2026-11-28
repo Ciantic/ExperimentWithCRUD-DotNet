@@ -152,17 +152,97 @@ public static class QueryExpressions
     }
 
     public static MemberAssignment BindPresent<TValue>(
-        ParameterExpression entityParameter,
+        Expression entityExpression,
         string entityPropertyName,
         PropertyInfo projectionProperty)
     {
-        var entityAccess = Expression.Property(entityParameter, entityPropertyName);
+        var entityAccess = Expression.Property(entityExpression, entityPropertyName);
+        return BindPresentValue<TValue>(entityAccess, projectionProperty);
+    }
+
+    public static MemberAssignment BindPresentValue<TValue>(
+        Expression valueExpression,
+        PropertyInfo projectionProperty)
+    {
         var valueCtor = typeof(Value<TValue>).GetConstructor([typeof(TValue)])!;
         var presentCtor = typeof(Present<TValue>).GetConstructor([typeof(Value<TValue>)])!;
 
-        var newValue = Expression.New(valueCtor, entityAccess);
+        var newValue = Expression.New(valueCtor, valueExpression);
         var newPresent = Expression.New(presentCtor, newValue);
         return Expression.Bind(projectionProperty, newPresent);
+    }
+
+    public static Expression ApplyEnumerableOrder<TEntity, TKey>(
+        Expression source,
+        Expression<Func<TEntity, TKey>> keySelector,
+        OrderDirection direction,
+        bool isFirst)
+    {
+        var methodName = isFirst
+            ? (direction == OrderDirection.Desc ? nameof(Enumerable.OrderByDescending) : nameof(Enumerable.OrderBy))
+            : (direction == OrderDirection.Desc ? nameof(Enumerable.ThenByDescending) : nameof(Enumerable.ThenBy));
+
+        return Expression.Call(
+            typeof(Enumerable),
+            methodName,
+            [typeof(TEntity), typeof(TKey)],
+            source,
+            keySelector);
+    }
+
+    public static Expression BuildCollectionInclude<TChild, TChildProjection>(
+        Expression collectionAccess,
+        Expression<Func<TChild, bool>>? filter,
+        Func<Expression, Expression> applyOrder,
+        int offset,
+        int limit,
+        Expression<Func<TChild, TChildProjection>> projection)
+    {
+        ArgumentNullException.ThrowIfNull(applyOrder);
+
+        var current = collectionAccess;
+
+        if (filter is not null)
+        {
+            current = Expression.Call(
+                typeof(Enumerable),
+                nameof(Enumerable.Where),
+                [typeof(TChild)],
+                current,
+                filter);
+        }
+
+        current = applyOrder(current);
+
+        if (offset > 0)
+        {
+            current = Expression.Call(
+                typeof(Enumerable),
+                nameof(Enumerable.Skip),
+                [typeof(TChild)],
+                current,
+                Expression.Constant(offset));
+        }
+
+        current = Expression.Call(
+            typeof(Enumerable),
+            nameof(Enumerable.Take),
+            [typeof(TChild)],
+            current,
+            Expression.Constant(limit));
+
+        current = Expression.Call(
+            typeof(Enumerable),
+            nameof(Enumerable.Select),
+            [typeof(TChild), typeof(TChildProjection)],
+            current,
+            projection);
+
+        return Expression.Call(
+            typeof(Enumerable),
+            nameof(Enumerable.ToList),
+            [typeof(TChildProjection)],
+            current);
     }
 
     public static IOrderedQueryable<TEntity> ApplyOrder<TEntity, TKey>(

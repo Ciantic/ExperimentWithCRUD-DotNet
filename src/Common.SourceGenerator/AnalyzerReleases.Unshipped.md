@@ -27,6 +27,7 @@ DBQ003 | Common.SourceGenerator | Error | Queryable entity has multiple tenants
 DBQ004 | Common.SourceGenerator | Error | Queryable tenant property must be non-nullable
 DBQ005 | Common.SourceGenerator | Error | Query operator is not valid for property type
 DBQ006 | Common.SourceGenerator | Error | IsNull operator requires a nullable property
+DBQ007 | Common.SourceGenerator | Error | DbInclude requires a queryable navigation target
 DBQE001 | Common.SourceGenerator | Error | Query endpoint requires a queryable entity
 DBQE002 | Common.SourceGenerator | Error | Query endpoint requires a DbContext
 DBQE003 | Common.SourceGenerator | Error | Query endpoint requires a route

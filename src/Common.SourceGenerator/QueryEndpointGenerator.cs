@@ -219,7 +219,9 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
             .Append(queryType).AppendLine(" query,");
         sb.AppendLine("        CancellationToken cancellationToken)");
         sb.AppendLine("    {");
-        sb.Append("        if (query.Limit > ").Append(maxLimit).AppendLine(")");
+        var hasIncludes = DbQueryGenerator.HasIncludes(entityType);
+
+        sb.Append("        if (query.ExceedsLimit(").Append(maxLimit).AppendLine("))");
         sb.AppendLine("        {");
         sb.AppendLine("            return BadRequest(new ProblemDetails");
         sb.AppendLine("            {");
@@ -231,11 +233,23 @@ public sealed class QueryEndpointGenerator : IIncrementalGenerator
         sb.AppendLine("        var offset = query.Offset ?? 0;");
         sb.AppendLine();
         sb.Append("        var baseQuery = dbContext.Set<").Append(entityFullType).AppendLine(">().AsNoTracking();");
+        sb.AppendLine("        if (query.HasCollectionIncludes())");
+        sb.AppendLine("        {");
+        sb.AppendLine("            baseQuery = baseQuery.AsSplitQuery();");
+        sb.AppendLine("        }");
         sb.Append("        baseQuery = ").Append(extensionsType).AppendLine(".ApplyFilter(baseQuery, query.Filters);");
         sb.Append("        baseQuery = ").Append(extensionsType).AppendLine(".ApplyOrderBy(baseQuery, query.OrderBy);");
         sb.AppendLine("        var paged = baseQuery.Skip(offset).Take(limit);");
-        sb.Append("        var items = await ").Append(extensionsType)
-            .AppendLine(".Project(paged, query.Select).ToListAsync(cancellationToken);");
+        if (hasIncludes)
+        {
+            sb.Append("        var items = await ").Append(extensionsType)
+                .Append(".Project(paged, query.Select, query.Include, ").Append(defaultLimit).AppendLine(").ToListAsync(cancellationToken);");
+        }
+        else
+        {
+            sb.Append("        var items = await ").Append(extensionsType)
+                .Append(".Project(paged, query.Select, ").Append(defaultLimit).AppendLine(").ToListAsync(cancellationToken);");
+        }
         sb.AppendLine();
         sb.AppendLine("        return Ok(items);");
         sb.AppendLine("    }");

@@ -27,6 +27,35 @@ public sealed class QueryInfrastructureTests
         public IReadOnlyList<object> GetTopLevelTenantIds() => tenantIds;
     }
 
+    private sealed class FakeQueryWithIncludes(object[] tenantIds, params string[] includedPermissions)
+        : IQueryTenantProvider, IQueryPermissionProvider
+    {
+        public IReadOnlyList<object> GetTopLevelTenantIds() => tenantIds;
+
+        public void CollectIncludedPermissions(ISet<string> permissions)
+        {
+            foreach (var permission in includedPermissions)
+            {
+                permissions.Add(permission);
+            }
+        }
+    }
+
+    private sealed class SelectiveChecker(HashSet<string> allowedPermissions) : ITenantPermissionChecker
+    {
+        public List<(object TenantId, string Permission)> Requests { get; } = [];
+
+        public ValueTask<bool> HasPermissionAsync(
+            ClaimsPrincipal user,
+            object tenantId,
+            string permission,
+            CancellationToken cancellationToken)
+        {
+            Requests.Add((tenantId, permission));
+            return ValueTask.FromResult(allowedPermissions.Contains(permission));
+        }
+    }
+
     private sealed class RecordingChecker(bool allowed) : ITenantPermissionChecker
     {
         public List<(object TenantId, string Permission)> Requests { get; } = [];
@@ -137,6 +166,45 @@ public sealed class QueryInfrastructureTests
         Assert.Equal("widget:query", request.Permission);
     }
 
+    [Fact]
+    public async Task TenantPermissionChecksIncludedEntityPermissions()
+    {
+        var tenantId = Guid.NewGuid();
+        var query = new FakeQueryWithIncludes([tenantId], "widgetitem:query", "widgetcategory:query");
+
+        // Missing widgetitem:query -> Forbidden
+        var partialChecker = new SelectiveChecker(["widget:query", "widgetcategory:query"]);
+        var deniedContext = CreateFilterContext(partialChecker, query, globalPermission: false);
+        var (deniedNext, deniedResult) = await ExecuteFilterAsync(deniedContext);
+        Assert.False(deniedNext);
+        Assert.IsType<ForbidResult>(deniedResult);
+
+        // All required permissions granted -> Allowed
+        var fullChecker = new SelectiveChecker(["widget:query", "widgetitem:query", "widgetcategory:query"]);
+        var allowedContext = CreateFilterContext(fullChecker, query, globalPermission: false);
+        var (allowedNext, allowedResult) = await ExecuteFilterAsync(allowedContext);
+        Assert.True(allowedNext);
+        Assert.Null(allowedResult);
+        Assert.Equal(3, fullChecker.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TenantPermissionRequiresIncludedPermissionsEvenWhenRootIsGlobal()
+    {
+        var tenantId = Guid.NewGuid();
+        var query = new FakeQueryWithIncludes([tenantId], "widgetitem:query");
+
+        // Caller has global widget:query, but NOT widgetitem:query
+        var checker = new SelectiveChecker([]);
+        var context = CreateFilterContext(checker, query, globalPermission: true);
+        var (nextCalled, result) = await ExecuteFilterAsync(context);
+
+        Assert.False(nextCalled);
+        Assert.IsType<ForbidResult>(result);
+        var checkedReq = Assert.Single(checker.Requests);
+        Assert.Equal("widgetitem:query", checkedReq.Permission);
+    }
+
     private static DefaultModelBindingContext CreateBindingContext(string? q)
     {
         var httpContext = new DefaultHttpContext
@@ -159,7 +227,7 @@ public sealed class QueryInfrastructureTests
     }
 
     private static ActionExecutingContext CreateFilterContext(
-        RecordingChecker checker,
+        ITenantPermissionChecker checker,
         object queryArgument,
         bool globalPermission)
     {

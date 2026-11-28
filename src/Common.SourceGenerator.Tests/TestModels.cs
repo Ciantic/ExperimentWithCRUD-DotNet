@@ -36,6 +36,10 @@ public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbC
     public DbSet<TestEntity> TestEntities => Set<TestEntity>();
 
     public DbSet<Widget> Widgets => Set<Widget>();
+
+    public DbSet<WidgetCategory> WidgetCategories => Set<WidgetCategory>();
+
+    public DbSet<WidgetItem> WidgetItems => Set<WidgetItem>();
 }
 
 [DbQueryable]
@@ -73,4 +77,43 @@ public sealed record Widget
     [DbOrder]
     [DbQueryOps(Op.Gt, Op.Gte, Op.Lt, Op.Lte)]
     public required DateTimeOffset CreatedAt { get; init; }
+
+    public Guid? CategoryId { get; init; }
+
+    [DbInclude]
+    public WidgetCategory? Category { get; init; }
+
+    [DbInclude]
+    public List<WidgetItem> Items { get; init; } = [];
+}
+
+[DbQueryable]
+public sealed record WidgetCategory
+{
+    [Key]
+    [DbQueryOps(Op.Eq, Op.Any)]
+    public required Guid Id { get; init; }
+
+    public required string Title { get; init; }
+
+    [DbInclude]
+    public List<Widget> Widgets { get; init; } = [];
+}
+
+[DbQueryable]
+public sealed record WidgetItem
+{
+    [Key]
+    [DbQueryOps(Op.Eq, Op.Any)]
+    public required Guid Id { get; init; }
+
+    public required Guid WidgetId { get; init; }
+
+    [DbOrder]
+    [DbQueryOps(Op.Eq, Op.ILike)]
+    public required string Label { get; init; }
+
+    [DbOrder]
+    [DbQueryOps(Op.Eq, Op.Gt, Op.Gte, Op.Lt, Op.Lte, Op.Between)]
+    public decimal Amount { get; init; }
 }

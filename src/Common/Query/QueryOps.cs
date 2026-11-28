@@ -9,6 +9,7 @@ public static class QueryDefaults
     public const int MaxLimit = 200;
     public const int MaxFilterDepth = 16;
     public const int MaxFilterNodes = 128;
+    public const int MaxIncludeDepth = 3;
 }
 
 /// <summary>Sort direction for an <c>orderBy</c> clause.</summary>
@@ -89,4 +90,15 @@ public interface IQueryTenantProvider
     /// to forbid callers without a global permission.
     /// </summary>
     IReadOnlyList<object> GetTopLevelTenantIds();
+}
+
+/// <summary>
+/// Implemented by generated query contracts so
+/// <see cref="Common.Authorization.TenantPermissionAttribute"/> can require
+/// query permissions for every entity traversed via <c>include</c>.
+/// </summary>
+public interface IQueryPermissionProvider
+{
+    /// <summary>Adds the permissions required by any active <c>include</c> branches.</summary>
+    void CollectIncludedPermissions(ISet<string> permissions);
 }

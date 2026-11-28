@@ -12,9 +12,9 @@ namespace Common.SourceGenerator;
 
 /// <summary>
 /// Generates query contracts (<c>{Entity}Field</c>, <c>{Entity}OrderBy</c>,
-/// <c>{Entity}Filter</c>, <c>{Entity}Projection</c>, <c>{Entity}Query</c>)
-/// and EF Core query extensions for types marked with
-/// <c>Common.Attributes.DbQueryableAttribute</c>.
+/// <c>{Entity}Filter</c>, <c>{Entity}Include</c>, <c>{Entity}ReferenceInclude</c>,
+/// <c>{Entity}Projection</c>, <c>{Entity}Query</c>) and EF Core query extensions
+/// for types marked with <c>Common.Attributes.DbQueryableAttribute</c>.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class DbQueryGenerator : IIncrementalGenerator
@@ -22,6 +22,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
     internal const string DbQueryableAttributeName = "Common.Attributes.DbQueryableAttribute";
     internal const string DbQueryOpsAttributeName = "Common.Attributes.DbQueryOpsAttribute";
     internal const string DbOrderAttributeName = "Common.Attributes.DbOrderAttribute";
+    internal const string DbIncludeAttributeName = "Common.Attributes.DbIncludeAttribute";
     private const string OpEnumName = "Common.Attributes.Op";
 
     private static readonly DiagnosticDescriptor GenericEntity = new(
@@ -72,6 +73,14 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor InvalidInclude = new(
+        id: "DBQ007",
+        title: "DbInclude requires a queryable navigation target",
+        messageFormat: "Property '{0}' on type '{1}' marked with [DbInclude] must be a navigation to a type marked with [DbQueryable]",
+        category: "Common.SourceGenerator",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var queryModels = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -84,6 +93,22 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(
             queryModels,
             static (sourceContext, model) => Emit(sourceContext, model));
+    }
+
+    internal static bool HasIncludes(INamedTypeSymbol type)
+    {
+        foreach (var property in DbContractGenerator.GetAllProperties(type))
+        {
+            if (DbContractGenerator.IsCandidateProperty(property)
+                && DbContractGenerator.HasAttribute(property, DbIncludeAttributeName)
+                && TryGetNavigationTarget(property, out var target, out _)
+                && target.GetAttributes().Any(a => DbContractGenerator.IsAttribute(a, DbQueryableAttributeName)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static QueryModel? BuildModel(Compilation compilation, INamedTypeSymbol type)
@@ -147,13 +172,44 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         }
 
         var fields = ImmutableArray.CreateBuilder<FieldModel>();
+        var includes = ImmutableArray.CreateBuilder<IncludeModel>();
         var tenantProperty = tenantProperties.FirstOrDefault();
 
         foreach (var property in allProperties)
         {
             if (!DbContractGenerator.IsCandidateProperty(property)
-                || DbContractGenerator.HasAttribute(property, DbContractGenerator.NotMappedAttributeName)
-                || DbContractGenerator.IsNavigation(property))
+                || DbContractGenerator.HasAttribute(property, DbContractGenerator.NotMappedAttributeName))
+            {
+                continue;
+            }
+
+            if (DbContractGenerator.HasAttribute(property, DbIncludeAttributeName))
+            {
+                var propLocation = property.Locations.FirstOrDefault() ?? location;
+                if (!TryGetNavigationTarget(property, out var targetType, out var isCollection)
+                    || !targetType.GetAttributes().Any(a => DbContractGenerator.IsAttribute(a, DbQueryableAttributeName)))
+                {
+                    diagnostics.Add(Diagnostic.Create(InvalidInclude, propLocation, property.Name, type.Name));
+                    continue;
+                }
+
+                var targetNs = targetType.ContainingNamespace.IsGlobalNamespace
+                    ? null
+                    : targetType.ContainingNamespace.ToDisplayString();
+
+                includes.Add(new IncludeModel(
+                    PropertyName: property.Name,
+                    JsonName: ToCamelCase(property.Name),
+                    TargetEntityName: targetType.Name,
+                    TargetFullType: targetType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    TargetNamespace: targetNs,
+                    TargetHasIncludes: HasIncludes(targetType),
+                    IsCollection: isCollection,
+                    IsNullable: DbContractGenerator.IsNullable(property.Type)));
+                continue;
+            }
+
+            if (DbContractGenerator.IsNavigation(property))
             {
                 continue;
             }
@@ -163,18 +219,18 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
             var isOrderable = DbContractGenerator.HasAttribute(property, DbOrderAttributeName);
             var isString = property.Type.SpecialType == SpecialType.System_String;
             var collectionElement = GetPrimitiveCollectionElement(property.Type);
-            var isCollection = collectionElement is not null;
+            var isCollectionProp = collectionElement is not null;
             var isNullable = DbContractGenerator.IsNullable(property.Type);
             var nonNullableType = GetNonNullableType(property.Type);
 
             var ops = GetQueryOps(property, opNamesByValue);
-            var propLocation = property.Locations.FirstOrDefault() ?? location;
+            var fieldLocation = property.Locations.FirstOrDefault() ?? location;
 
             foreach (var op in ops)
             {
                 if (op == "IsNull" && property.Type.IsValueType && !isNullable)
                 {
-                    diagnostics.Add(Diagnostic.Create(IsNullOnNonNullable, propLocation, property.Name, type.Name));
+                    diagnostics.Add(Diagnostic.Create(IsNullOnNonNullable, fieldLocation, property.Name, type.Name));
                     continue;
                 }
 
@@ -184,7 +240,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
                     {
                         diagnostics.Add(Diagnostic.Create(
                             InvalidOpForType,
-                            propLocation,
+                            fieldLocation,
                             op,
                             property.Name,
                             property.Type.ToDisplayString()));
@@ -192,21 +248,21 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
                 }
                 else if (op == "Contains")
                 {
-                    if (!isString && !isCollection)
+                    if (!isString && !isCollectionProp)
                     {
                         diagnostics.Add(Diagnostic.Create(
                             InvalidOpForType,
-                            propLocation,
+                            fieldLocation,
                             op,
                             property.Name,
                             property.Type.ToDisplayString()));
                     }
                 }
-                else if (isCollection && op != "IsNull")
+                else if (isCollectionProp && op != "IsNull")
                 {
                     diagnostics.Add(Diagnostic.Create(
                         InvalidOpForType,
-                        propLocation,
+                        fieldLocation,
                         op,
                         property.Name,
                         property.Type.ToDisplayString()));
@@ -223,7 +279,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
                 IsTenant: isTenant,
                 IsOrderable: isOrderable,
                 IsString: isString,
-                IsCollection: isCollection,
+                IsCollection: isCollectionProp,
                 Ops: ops));
         }
 
@@ -238,6 +294,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
             EntityFullType: type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             TenantPropertyName: tenantProperty?.Name,
             Fields: fields.ToImmutable(),
+            Includes: includes.ToImmutable(),
             Diagnostics: diagnostics.ToImmutable());
     }
 
@@ -276,6 +333,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         EmitOrderTypes(sb, model);
         EmitFilterTypes(sb, model);
         EmitFilterConverter(sb, model);
+        EmitIncludeTypes(sb, model);
         EmitProjection(sb, model);
         EmitQueryRecord(sb, model);
         EmitQueryExtensions(sb, model);
@@ -716,6 +774,156 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         sb.AppendLine();
     }
 
+    private static void EmitIncludeTypes(StringBuilder sb, QueryModel model)
+    {
+        var fieldEnumName = model.EntityName + "Field";
+        var refIncludeName = model.EntityName + "ReferenceInclude";
+        var includeName = model.EntityName + "Include";
+        var hasIncludes = model.Includes.Length > 0;
+
+        sb.Append("public sealed record ").AppendLine(refIncludeName);
+        sb.AppendLine("{");
+        sb.Append("    public global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? Select { get; init; }");
+        if (hasIncludes)
+        {
+            sb.AppendLine();
+            sb.Append("    public ").Append(includeName).AppendLine("? Include { get; init; }");
+        }
+        sb.AppendLine();
+        sb.AppendLine("    public void CollectIncludedPermissions(global::System.Collections.Generic.ISet<string> permissions)");
+        sb.AppendLine("    {");
+        if (hasIncludes)
+        {
+            sb.AppendLine("        Include?.CollectIncludedPermissions(permissions);");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> ValidateIncludeTree(int depth, int maxDepth)");
+        sb.AppendLine("    {");
+        if (hasIncludes)
+        {
+            sb.AppendLine("        if (Include is not null)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            foreach (var error in Include.ValidateIncludeTree(depth, maxDepth))");
+            sb.AppendLine("            {");
+            sb.AppendLine("                yield return error;");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
+        }
+        else
+        {
+            sb.AppendLine("        yield break;");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public bool ExceedsLimit(int maxLimit) =>");
+        sb.AppendLine(hasIncludes ? "        Include?.ExceedsLimit(maxLimit) ?? false;" : "        false;");
+        sb.AppendLine();
+        sb.AppendLine("    public bool HasCollectionIncludes() =>");
+        sb.AppendLine(hasIncludes ? "        Include?.HasCollectionIncludes() ?? false;" : "        false;");
+        sb.AppendLine("}");
+        sb.AppendLine();
+
+        if (!hasIncludes)
+        {
+            return;
+        }
+
+        sb.Append("public sealed record ").AppendLine(includeName);
+        sb.AppendLine("{");
+        foreach (var inc in model.Includes)
+        {
+            var propType = inc.IsCollection
+                ? QualifyType(inc.TargetNamespace, inc.TargetEntityName + "Query")
+                : QualifyType(inc.TargetNamespace, inc.TargetEntityName + "ReferenceInclude");
+            sb.Append("    public ").Append(propType).Append("? ").Append(inc.PropertyName).AppendLine(" { get; init; }");
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("    public void CollectIncludedPermissions(global::System.Collections.Generic.ISet<string> permissions)");
+        sb.AppendLine("    {");
+        foreach (var inc in model.Includes)
+        {
+            var perm = EndpointPermissions.For(inc.TargetEntityName, EndpointPermissions.QueryAction);
+            sb.Append("        if (").Append(inc.PropertyName).AppendLine(" is not null)");
+            sb.AppendLine("        {");
+            sb.Append("            permissions.Add(").Append(Quote(perm)).AppendLine(");");
+            sb.Append("            ").Append(inc.PropertyName).AppendLine(".CollectIncludedPermissions(permissions);");
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    public global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> ValidateIncludeTree(int depth, int maxDepth)");
+        sb.AppendLine("    {");
+        foreach (var inc in model.Includes)
+        {
+            sb.Append("        if (").Append(inc.PropertyName).AppendLine(" is not null)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            if (depth > maxDepth)");
+            sb.AppendLine("            {");
+            sb.AppendLine("                yield return new global::System.ComponentModel.DataAnnotations.ValidationResult(");
+            sb.AppendLine("                    $\"Include depth cannot exceed {maxDepth}.\",");
+            sb.AppendLine("                    [\"Include\"]);");
+            sb.AppendLine("                yield break;");
+            sb.AppendLine("            }");
+            if (inc.IsCollection)
+            {
+                sb.Append("            foreach (var error in ").Append(inc.PropertyName)
+                    .AppendLine(".Validate(new global::System.ComponentModel.DataAnnotations.ValidationContext(" + inc.PropertyName + ")))");
+                sb.AppendLine("            {");
+                sb.AppendLine("                yield return error;");
+                sb.AppendLine("            }");
+            }
+            sb.Append("            foreach (var error in ").Append(inc.PropertyName).AppendLine(".ValidateIncludeTree(depth + 1, maxDepth))");
+            sb.AppendLine("            {");
+            sb.AppendLine("                yield return error;");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    public bool ExceedsLimit(int maxLimit)");
+        sb.AppendLine("    {");
+        foreach (var inc in model.Includes)
+        {
+            sb.Append("        if (").Append(inc.PropertyName).Append(" is not null && ")
+                .Append(inc.PropertyName).AppendLine(".ExceedsLimit(maxLimit))");
+            sb.AppendLine("        {");
+            sb.AppendLine("            return true;");
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("        return false;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    public bool HasCollectionIncludes()");
+        sb.AppendLine("    {");
+        foreach (var inc in model.Includes)
+        {
+            if (inc.IsCollection)
+            {
+                sb.Append("        if (").Append(inc.PropertyName).AppendLine(" is not null)");
+                sb.AppendLine("        {");
+                sb.AppendLine("            return true;");
+                sb.AppendLine("        }");
+            }
+            else
+            {
+                sb.Append("        if (").Append(inc.PropertyName).Append(" is not null && ")
+                    .Append(inc.PropertyName).AppendLine(".HasCollectionIncludes())");
+                sb.AppendLine("        {");
+                sb.AppendLine("            return true;");
+                sb.AppendLine("        }");
+            }
+        }
+        sb.AppendLine("        return false;");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
+    }
+
     private static void EmitOpReadCase(
         StringBuilder sb,
         string entityName,
@@ -764,6 +972,15 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
             sb.Append("    public global::Common.Present<").Append(field.FullType).Append("> ")
                 .Append(field.Name).AppendLine(" { get; init; } = new global::Common.Absent();");
         }
+        foreach (var inc in model.Includes)
+        {
+            var targetProj = QualifyType(inc.TargetNamespace, inc.TargetEntityName + "Projection");
+            var projPropType = inc.IsCollection
+                ? $"global::System.Collections.Generic.List<{targetProj}>"
+                : $"{targetProj}?";
+            sb.Append("    public global::Common.Present<").Append(projPropType).Append("> ")
+                .Append(inc.PropertyName).AppendLine(" { get; init; } = new global::Common.Absent();");
+        }
         sb.AppendLine("}");
         sb.AppendLine();
     }
@@ -774,10 +991,12 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         var fieldEnumName = model.EntityName + "Field";
         var filterName = model.EntityName + "Filter";
         var orderByName = model.EntityName + "OrderBy";
+        var includeName = model.EntityName + "Include";
         var hasTenant = model.TenantPropertyName is not null;
+        var hasIncludes = model.Includes.Length > 0;
 
         sb.Append("public sealed partial record ").Append(queryName)
-            .Append(" : global::System.ComponentModel.DataAnnotations.IValidatableObject");
+            .Append(" : global::System.ComponentModel.DataAnnotations.IValidatableObject, global::Common.Query.IQueryPermissionProvider");
         if (hasTenant)
         {
             sb.Append(", global::Common.Query.IQueryTenantProvider");
@@ -786,6 +1005,11 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         sb.AppendLine("{");
         sb.Append("    public global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? Select { get; init; }");
         sb.AppendLine();
+        if (hasIncludes)
+        {
+            sb.Append("    public ").Append(includeName).AppendLine("? Include { get; init; }");
+            sb.AppendLine();
+        }
         sb.Append("    public ").Append(filterName).AppendLine("? Filters { get; init; }");
         sb.AppendLine();
         sb.Append("    public global::System.Collections.Generic.IReadOnlyList<").Append(orderByName).AppendLine(">? OrderBy { get; init; }");
@@ -810,7 +1034,52 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         sb.AppendLine("                \"Offset must be non-negative.\",");
         sb.AppendLine("                [nameof(Offset)]);");
         sb.AppendLine("        }");
+        if (hasIncludes)
+        {
+            sb.AppendLine();
+            sb.AppendLine("        if (Include is not null)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            foreach (var error in Include.ValidateIncludeTree(1, global::Common.Query.QueryDefaults.MaxIncludeDepth))");
+            sb.AppendLine("            {");
+            sb.AppendLine("                yield return error;");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
+        }
         sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public void CollectIncludedPermissions(global::System.Collections.Generic.ISet<string> permissions)");
+        sb.AppendLine("    {");
+        if (hasIncludes)
+        {
+            sb.AppendLine("        Include?.CollectIncludedPermissions(permissions);");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public global::System.Collections.Generic.IEnumerable<global::System.ComponentModel.DataAnnotations.ValidationResult> ValidateIncludeTree(int depth, int maxDepth)");
+        sb.AppendLine("    {");
+        if (hasIncludes)
+        {
+            sb.AppendLine("        if (Include is not null)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            foreach (var error in Include.ValidateIncludeTree(depth, maxDepth))");
+            sb.AppendLine("            {");
+            sb.AppendLine("                yield return error;");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
+        }
+        else
+        {
+            sb.AppendLine("        yield break;");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public bool ExceedsLimit(int maxLimit) =>");
+        sb.AppendLine(hasIncludes
+            ? "        Limit > maxLimit || (Include?.ExceedsLimit(maxLimit) ?? false);"
+            : "        Limit > maxLimit;");
+        sb.AppendLine();
+        sb.AppendLine("    public bool HasCollectionIncludes() =>");
+        sb.AppendLine(hasIncludes ? "        Include?.HasCollectionIncludes() ?? false;" : "        false;");
 
         if (hasTenant)
         {
@@ -895,35 +1164,43 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         var fieldEnumName = model.EntityName + "Field";
         var orderFieldName = model.EntityName + "OrderField";
         var orderByName = model.EntityName + "OrderBy";
+        var includeName = model.EntityName + "Include";
         var projectionName = model.EntityName + "Projection";
         var filterable = model.Fields.Where(f => f.Ops.Length > 0).ToArray();
         var orderFields = model.Fields.Where(f => f.IsOrderable).ToArray();
         var keyFields = model.Fields.Where(f => f.IsKey).ToArray();
+        var hasIncludes = model.Includes.Length > 0;
 
         sb.Append("public static class ").AppendLine(extensionsName);
         sb.AppendLine("{");
+
+        // BuildFilterExpression
+        sb.Append("    public static global::System.Linq.Expressions.Expression<global::System.Func<")
+            .Append(model.EntityFullType).AppendLine(", bool>>? BuildFilterExpression(");
+        sb.Append("        ").Append(filterName).AppendLine("? filter)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (filter is null)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            return null;");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+        sb.Append("        var parameter = global::System.Linq.Expressions.Expression.Parameter(typeof(")
+            .Append(model.EntityFullType).AppendLine("), \"e\");");
+        sb.AppendLine("        var body = BuildPredicate(parameter, filter.Value);");
+        sb.AppendLine("        return body is null");
+        sb.AppendLine("            ? null");
+        sb.Append("            : global::System.Linq.Expressions.Expression.Lambda<global::System.Func<")
+            .Append(model.EntityFullType).AppendLine(", bool>>(body, parameter);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
 
         // ApplyFilter
         sb.Append("    public static global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> ApplyFilter(");
         sb.Append("        this global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> source,");
         sb.Append("        ").Append(filterName).AppendLine("? filter)");
         sb.AppendLine("    {");
-        sb.AppendLine("        if (filter is null)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            return source;");
-        sb.AppendLine("        }");
-        sb.AppendLine();
-        sb.Append("        var parameter = global::System.Linq.Expressions.Expression.Parameter(typeof(")
-            .Append(model.EntityFullType).AppendLine("), \"e\");");
-        sb.AppendLine("        var body = BuildPredicate(parameter, filter.Value);");
-        sb.AppendLine("        if (body is null)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            return source;");
-        sb.AppendLine("        }");
-        sb.AppendLine();
-        sb.Append("        var lambda = global::System.Linq.Expressions.Expression.Lambda<global::System.Func<")
-            .Append(model.EntityFullType).AppendLine(", bool>>(body, parameter);");
-        sb.AppendLine("        return global::System.Linq.Queryable.Where(source, lambda);");
+        sb.AppendLine("        var lambda = BuildFilterExpression(filter);");
+        sb.AppendLine("        return lambda is null ? source : global::System.Linq.Queryable.Where(source, lambda);");
         sb.AppendLine("    }");
         sb.AppendLine();
 
@@ -994,65 +1271,34 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        // ApplyOrderBy
+        // ApplyOrderBy (IQueryable)
         sb.Append("    public static global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> ApplyOrderBy(");
         sb.Append("        this global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> source,");
         sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(orderByName).AppendLine(">? orderBy)");
         sb.AppendLine("    {");
-        sb.AppendLine("        var isFirst = true;");
-        foreach (var key in keyFields)
-        {
-            sb.Append("        var orderedBy").Append(key.Name).AppendLine(" = false;");
-        }
-        sb.AppendLine();
-        if (orderFields.Length > 0)
-        {
-            sb.AppendLine("        if (orderBy is not null)");
-            sb.AppendLine("        {");
-            sb.AppendLine("            foreach (var item in orderBy)");
-            sb.AppendLine("            {");
-            sb.AppendLine("                switch (item.Field)");
-            sb.AppendLine("                {");
-            foreach (var field in orderFields)
-            {
-                sb.Append("                    case ").Append(orderFieldName).Append('.').Append(field.Name).AppendLine(":");
-                sb.Append("                        source = global::Common.Query.QueryExpressions.ApplyOrder(source, e => e.")
-                    .Append(field.Name).AppendLine(", item.Direction, isFirst);");
-                if (field.IsKey)
-                {
-                    sb.Append("                        orderedBy").Append(field.Name).AppendLine(" = true;");
-                }
-                sb.AppendLine("                        isFirst = false;");
-                sb.AppendLine("                        break;");
-            }
-            sb.AppendLine("                }");
-            sb.AppendLine("            }");
-            sb.AppendLine("        }");
-            sb.AppendLine();
-        }
-
-        foreach (var key in keyFields)
-        {
-            sb.Append("        if (!orderedBy").Append(key.Name).AppendLine(")");
-            sb.AppendLine("        {");
-            sb.Append("            source = global::Common.Query.QueryExpressions.ApplyOrder(source, e => e.")
-                .Append(key.Name).AppendLine(", global::Common.Query.OrderDirection.Asc, isFirst);");
-            sb.AppendLine("            isFirst = false;");
-            sb.AppendLine("        }");
-        }
-
-        sb.AppendLine();
-        sb.AppendLine("        return source;");
+        EmitOrderByBody(sb, orderFields, keyFields, orderFieldName, isEnumerable: false, model.EntityFullType);
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        // Project
-        sb.Append("    public static global::System.Linq.IQueryable<").Append(projectionName).AppendLine("> Project(");
-        sb.Append("        this global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> source,");
-        sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? select)");
+        // ApplyEnumerableOrderBy (Expression for nested collection includes)
+        sb.AppendLine("    public static global::System.Linq.Expressions.Expression ApplyEnumerableOrderBy(");
+        sb.AppendLine("        global::System.Linq.Expressions.Expression source,");
+        sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(orderByName).AppendLine(">? orderBy)");
         sb.AppendLine("    {");
-        sb.Append("        var parameter = global::System.Linq.Expressions.Expression.Parameter(typeof(")
-            .Append(model.EntityFullType).AppendLine("), \"e\");");
+        EmitOrderByBody(sb, orderFields, keyFields, orderFieldName, isEnumerable: true, model.EntityFullType);
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // BuildProjectionBody
+        sb.AppendLine("    public static global::System.Linq.Expressions.Expression BuildProjectionBody(");
+        sb.AppendLine("        global::System.Linq.Expressions.Expression entityAccess,");
+        sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? select,");
+        if (hasIncludes)
+        {
+            sb.Append("        ").Append(includeName).AppendLine("? include = null,");
+        }
+        sb.AppendLine("        int defaultLimit = global::Common.Query.QueryDefaults.DefaultLimit)");
+        sb.AppendLine("    {");
         sb.AppendLine("        var bindings = new global::System.Collections.Generic.List<global::System.Linq.Expressions.MemberBinding>();");
         sb.Append("        var projectionType = typeof(").Append(projectionName).AppendLine(");");
         sb.AppendLine();
@@ -1061,7 +1307,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         foreach (var field in model.Fields)
         {
             sb.Append("            bindings.Add(global::Common.Query.QueryExpressions.BindPresent<").Append(field.FullType)
-                .Append(">(parameter, ").Append(Quote(field.Name))
+                .Append(">(entityAccess, ").Append(Quote(field.Name))
                 .Append(", projectionType.GetProperty(").Append(Quote(field.Name)).AppendLine(")!));");
         }
         sb.AppendLine("        }");
@@ -1081,23 +1327,238 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         {
             sb.Append("                    case ").Append(fieldEnumName).Append('.').Append(field.Name).AppendLine(":");
             sb.Append("                        bindings.Add(global::Common.Query.QueryExpressions.BindPresent<").Append(field.FullType)
-                .Append(">(parameter, ").Append(Quote(field.Name))
+                .Append(">(entityAccess, ").Append(Quote(field.Name))
                 .Append(", projectionType.GetProperty(").Append(Quote(field.Name)).AppendLine(")!));");
             sb.AppendLine("                        break;");
         }
         sb.AppendLine("                }");
         sb.AppendLine("            }");
         sb.AppendLine("        }");
+
+        if (hasIncludes)
+        {
+            sb.AppendLine();
+            sb.AppendLine("        if (include is not null)");
+            sb.AppendLine("        {");
+            foreach (var inc in model.Includes)
+            {
+                var targetExt = QualifyType(inc.TargetNamespace, inc.TargetEntityName + "QueryExtensions");
+                var targetProj = QualifyType(inc.TargetNamespace, inc.TargetEntityName + "Projection");
+
+                sb.Append("            if (include.").Append(inc.PropertyName).Append(" is { } inc").Append(inc.PropertyName).AppendLine(")");
+                sb.AppendLine("            {");
+                sb.Append("                var navAccess = global::System.Linq.Expressions.Expression.Property(entityAccess, ")
+                    .Append(Quote(inc.PropertyName)).AppendLine(");");
+                if (inc.IsCollection)
+                {
+                    sb.Append("                var childFilter = ").Append(targetExt).Append(".BuildFilterExpression(inc")
+                        .Append(inc.PropertyName).AppendLine(".Filters);");
+                    var includeArg = inc.TargetHasIncludes ? $", inc{inc.PropertyName}.Include" : "";
+                    sb.Append("                var childProjection = ").Append(targetExt).Append(".BuildProjectionExpression(inc")
+                        .Append(inc.PropertyName).Append(".Select").Append(includeArg).AppendLine(", defaultLimit);");
+                    sb.Append("                var childExpr = global::Common.Query.QueryExpressions.BuildCollectionInclude<")
+                        .Append(inc.TargetFullType).Append(", ").Append(targetProj).AppendLine(">(");
+                    sb.AppendLine("                    navAccess,");
+                    sb.AppendLine("                    childFilter,");
+                    sb.Append("                    s => ").Append(targetExt).Append(".ApplyEnumerableOrderBy(s, inc")
+                        .Append(inc.PropertyName).AppendLine(".OrderBy),");
+                    sb.Append("                    inc").Append(inc.PropertyName).AppendLine(".Offset ?? 0,");
+                    sb.Append("                    inc").Append(inc.PropertyName).AppendLine(".Limit ?? defaultLimit,");
+                    sb.AppendLine("                    childProjection);");
+                    sb.Append("                bindings.Add(global::Common.Query.QueryExpressions.BindPresentValue<global::System.Collections.Generic.List<")
+                        .Append(targetProj).Append(">>(childExpr, projectionType.GetProperty(")
+                        .Append(Quote(inc.PropertyName)).AppendLine(")!));");
+                }
+                else
+                {
+                    var includeArg = inc.TargetHasIncludes ? $", inc{inc.PropertyName}.Include" : "";
+                    sb.Append("                var childBody = ").Append(targetExt).Append(".BuildProjectionBody(navAccess, inc")
+                        .Append(inc.PropertyName).Append(".Select").Append(includeArg).AppendLine(", defaultLimit);");
+                    sb.AppendLine("                global::System.Linq.Expressions.Expression refExpr = global::System.Linq.Expressions.Expression.Condition(");
+                    sb.AppendLine("                    global::System.Linq.Expressions.Expression.Equal(navAccess, global::System.Linq.Expressions.Expression.Constant(null, navAccess.Type)),");
+                    sb.Append("                    global::System.Linq.Expressions.Expression.Constant(null, typeof(").Append(targetProj).AppendLine(")),");
+                    sb.AppendLine("                    childBody);");
+                    sb.Append("                bindings.Add(global::Common.Query.QueryExpressions.BindPresentValue<")
+                        .Append(targetProj).Append("?>(refExpr, projectionType.GetProperty(")
+                        .Append(Quote(inc.PropertyName)).AppendLine(")!));");
+                }
+                sb.AppendLine("            }");
+            }
+            sb.AppendLine("        }");
+        }
+
         sb.AppendLine();
-        sb.AppendLine("        var body = global::System.Linq.Expressions.Expression.MemberInit(");
+        sb.AppendLine("        return global::System.Linq.Expressions.Expression.MemberInit(");
         sb.AppendLine("            global::System.Linq.Expressions.Expression.New(projectionType),");
         sb.AppendLine("            bindings);");
-        sb.Append("        var selector = global::System.Linq.Expressions.Expression.Lambda<global::System.Func<")
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // BuildProjectionExpression
+        sb.Append("    public static global::System.Linq.Expressions.Expression<global::System.Func<")
+            .Append(model.EntityFullType).Append(", ").Append(projectionName).AppendLine(">> BuildProjectionExpression(");
+        sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? select,");
+        if (hasIncludes)
+        {
+            sb.Append("        ").Append(includeName).AppendLine("? include = null,");
+        }
+        sb.AppendLine("        int defaultLimit = global::Common.Query.QueryDefaults.DefaultLimit)");
+        sb.AppendLine("    {");
+        sb.Append("        var parameter = global::System.Linq.Expressions.Expression.Parameter(typeof(")
+            .Append(model.EntityFullType).AppendLine("), \"e\");");
+        var bodyCallArgs = hasIncludes ? "parameter, select, include, defaultLimit" : "parameter, select, defaultLimit";
+        sb.Append("        var body = BuildProjectionBody(").Append(bodyCallArgs).AppendLine(");");
+        sb.Append("        return global::System.Linq.Expressions.Expression.Lambda<global::System.Func<")
             .Append(model.EntityFullType).Append(", ").Append(projectionName).AppendLine(">>(body, parameter);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // Project
+        sb.Append("    public static global::System.Linq.IQueryable<").Append(projectionName).AppendLine("> Project(");
+        sb.Append("        this global::System.Linq.IQueryable<").Append(model.EntityFullType).AppendLine("> source,");
+        sb.Append("        global::System.Collections.Generic.IReadOnlyList<").Append(fieldEnumName).AppendLine(">? select,");
+        if (hasIncludes)
+        {
+            sb.Append("        ").Append(includeName).AppendLine("? include = null,");
+        }
+        sb.AppendLine("        int defaultLimit = global::Common.Query.QueryDefaults.DefaultLimit)");
+        sb.AppendLine("    {");
+        var exprCallArgs = hasIncludes ? "select, include, defaultLimit" : "select, defaultLimit";
+        sb.Append("        var selector = BuildProjectionExpression(").Append(exprCallArgs).AppendLine(");");
         sb.AppendLine("        return global::System.Linq.Queryable.Select(source, selector);");
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }
+
+    private static void EmitOrderByBody(
+        StringBuilder sb,
+        FieldModel[] orderFields,
+        FieldModel[] keyFields,
+        string orderFieldName,
+        bool isEnumerable,
+        string entityFullType)
+    {
+        var helperMethod = isEnumerable
+            ? "global::Common.Query.QueryExpressions.ApplyEnumerableOrder"
+            : "global::Common.Query.QueryExpressions.ApplyOrder";
+
+        sb.AppendLine("        var isFirst = true;");
+        foreach (var key in keyFields)
+        {
+            sb.Append("        var orderedBy").Append(key.Name).AppendLine(" = false;");
+        }
+        sb.AppendLine();
+        if (orderFields.Length > 0)
+        {
+            sb.AppendLine("        if (orderBy is not null)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            foreach (var item in orderBy)");
+            sb.AppendLine("            {");
+            sb.AppendLine("                switch (item.Field)");
+            sb.AppendLine("                {");
+            foreach (var field in orderFields)
+            {
+                sb.Append("                    case ").Append(orderFieldName).Append('.').Append(field.Name).AppendLine(":");
+                if (isEnumerable)
+                {
+                    sb.Append("                        source = ").Append(helperMethod).Append('<')
+                        .Append(entityFullType).Append(", ").Append(field.FullType)
+                        .Append(">(source, e => e.").Append(field.Name).AppendLine(", item.Direction, isFirst);");
+                }
+                else
+                {
+                    sb.Append("                        source = ").Append(helperMethod)
+                        .Append("(source, e => e.").Append(field.Name).AppendLine(", item.Direction, isFirst);");
+                }
+                if (field.IsKey)
+                {
+                    sb.Append("                        orderedBy").Append(field.Name).AppendLine(" = true;");
+                }
+                sb.AppendLine("                        isFirst = false;");
+                sb.AppendLine("                        break;");
+            }
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
+            sb.AppendLine("        }");
+            sb.AppendLine();
+        }
+
+        foreach (var key in keyFields)
+        {
+            sb.Append("        if (!orderedBy").Append(key.Name).AppendLine(")");
+            sb.AppendLine("        {");
+            if (isEnumerable)
+            {
+                sb.Append("            source = ").Append(helperMethod).Append('<')
+                    .Append(entityFullType).Append(", ").Append(key.FullType)
+                    .Append(">(source, e => e.").Append(key.Name).AppendLine(", global::Common.Query.OrderDirection.Asc, isFirst);");
+            }
+            else
+            {
+                sb.Append("            source = ").Append(helperMethod)
+                    .Append("(source, e => e.").Append(key.Name).AppendLine(", global::Common.Query.OrderDirection.Asc, isFirst);");
+            }
+            sb.AppendLine("            isFirst = false;");
+            sb.AppendLine("        }");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("        return source;");
+    }
+
+    private static bool TryGetNavigationTarget(
+        IPropertySymbol property,
+        out INamedTypeSymbol targetType,
+        out bool isCollection)
+    {
+        var type = property.Type;
+        if (type.SpecialType == SpecialType.System_String)
+        {
+            targetType = null!;
+            isCollection = false;
+            return false;
+        }
+
+        if (type is IArrayTypeSymbol arrayType && arrayType.ElementType is INamedTypeSymbol arrayElem && arrayElem.TypeKind == TypeKind.Class)
+        {
+            targetType = arrayElem;
+            isCollection = true;
+            return true;
+        }
+
+        if (type is INamedTypeSymbol named && named.TypeArguments.Length == 1)
+        {
+            var def = named.OriginalDefinition.ToDisplayString();
+            if (def is "System.Collections.Generic.List<T>"
+                or "System.Collections.Generic.IList<T>"
+                or "System.Collections.Generic.ICollection<T>"
+                or "System.Collections.Generic.IEnumerable<T>"
+                or "System.Collections.Generic.IReadOnlyList<T>"
+                or "System.Collections.Generic.IReadOnlyCollection<T>")
+            {
+                if (named.TypeArguments[0] is INamedTypeSymbol elem && elem.TypeKind == TypeKind.Class)
+                {
+                    targetType = elem;
+                    isCollection = true;
+                    return true;
+                }
+            }
+        }
+
+        if (type is INamedTypeSymbol refType && refType.TypeKind == TypeKind.Class)
+        {
+            targetType = refType;
+            isCollection = false;
+            return true;
+        }
+
+        targetType = null!;
+        isCollection = false;
+        return false;
+    }
+
+    private static string QualifyType(string? ns, string typeName) =>
+        ns is null ? "global::" + typeName : "global::" + ns + "." + typeName;
 
     private static string FormatOpExpression(FieldModel field, string op, string opVar) =>
         op switch
@@ -1251,6 +1712,7 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         string EntityFullType,
         string? TenantPropertyName,
         ImmutableArray<FieldModel> Fields,
+        ImmutableArray<IncludeModel> Includes,
         ImmutableArray<Diagnostic> Diagnostics);
 
     private sealed record FieldModel(
@@ -1265,4 +1727,14 @@ public sealed class DbQueryGenerator : IIncrementalGenerator
         bool IsString,
         bool IsCollection,
         ImmutableArray<string> Ops);
+
+    private sealed record IncludeModel(
+        string PropertyName,
+        string JsonName,
+        string TargetEntityName,
+        string TargetFullType,
+        string? TargetNamespace,
+        bool TargetHasIncludes,
+        bool IsCollection,
+        bool IsNullable);
 }
