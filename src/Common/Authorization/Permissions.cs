@@ -16,6 +16,9 @@ public static class Permissions
     /// <summary>The action used for insert endpoints.</summary>
     public const string InsertAction = "insert";
 
+    /// <summary>The action used for query endpoints.</summary>
+    public const string QueryAction = "query";
+
     /// <summary>Gets the permission for an entity name and action, for example <c>invoice:patch</c>.</summary>
     public static string For(string entity, string action) =>
         Normalize(entity) + ":" + Normalize(action);
@@ -30,11 +33,17 @@ public static class Permissions
     /// <summary>Gets the insert permission for an entity name.</summary>
     public static string Insert(string entity) => For(entity, InsertAction);
 
+    /// <summary>Gets the query permission for an entity name.</summary>
+    public static string Query(string entity) => For(entity, QueryAction);
+
     /// <summary>Gets the patch permission for an entity type.</summary>
     public static string Patch<TEntity>() => For<TEntity>(PatchAction);
 
     /// <summary>Gets the insert permission for an entity type.</summary>
     public static string Insert<TEntity>() => For<TEntity>(InsertAction);
+
+    /// <summary>Gets the query permission for an entity type.</summary>
+    public static string Query<TEntity>() => For<TEntity>(QueryAction);
 
     /// <summary>Normalizes an entity name or action to the form used in permission claims.</summary>
     public static string Normalize(string value)

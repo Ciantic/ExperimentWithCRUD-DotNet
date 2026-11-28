@@ -8,6 +8,7 @@ internal static class EndpointPermissions
 {
     public const string PatchAction = "patch";
     public const string InsertAction = "insert";
+    public const string QueryAction = "query";
 
     public static string For(string entityName, string action) =>
         entityName.ToLowerInvariant() + ":" + action;

@@ -21,3 +21,14 @@ DBI003 | Common.SourceGenerator | Error | Insert endpoint requires a route
 DBI004 | Common.SourceGenerator | Error | Insert endpoint requires a single key
 DBI005 | Common.SourceGenerator | Error | Insert endpoint requires a tenant
 DBI006 | Common.SourceGenerator | Error | Insert endpoint does not support generic entities
+DBQ001 | Common.SourceGenerator | Error | Queryable entity must not be generic
+DBQ002 | Common.SourceGenerator | Error | Queryable entity has no key
+DBQ003 | Common.SourceGenerator | Error | Queryable entity has multiple tenants
+DBQ004 | Common.SourceGenerator | Error | Queryable tenant property must be non-nullable
+DBQ005 | Common.SourceGenerator | Error | Query operator is not valid for property type
+DBQ006 | Common.SourceGenerator | Error | IsNull operator requires a nullable property
+DBQE001 | Common.SourceGenerator | Error | Query endpoint requires a queryable entity
+DBQE002 | Common.SourceGenerator | Error | Query endpoint requires a DbContext
+DBQE003 | Common.SourceGenerator | Error | Query endpoint requires a route
+DBQE004 | Common.SourceGenerator | Error | Query endpoint does not support generic entities
+DBQE005 | Common.SourceGenerator | Error | Query endpoint requires valid limits

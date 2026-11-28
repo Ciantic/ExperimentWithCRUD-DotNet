@@ -12,6 +12,18 @@ public sealed class DbInsertableAttribute : Attribute
 {
 }
 
+/// <summary>Generates query contracts (<c>{Entity}Query</c>, <c>{Entity}Filter</c>, <c>{Entity}Projection</c>) for the annotated entity.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class DbQueryableAttribute : Attribute
+{
+}
+
+/// <summary>Marks a property as allowed in <c>orderBy</c> clauses on a queryable entity.</summary>
+[AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
+public sealed class DbOrderAttribute : Attribute
+{
+}
+
 /// <summary>Marks the optimistic concurrency version of an entity.</summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = false, AllowMultiple = false)]
 public sealed class DbVersionAttribute : Attribute
@@ -69,6 +81,9 @@ public enum Op
     /// <summary>Less than or equal to a single value (<c>&lt;=</c>).</summary>
     Lte,
 
+    /// <summary>Inclusive range between two values (<c>&gt;= min AND &lt;= max</c>).</summary>
+    Between,
+
     /// <summary>Contains a substring.</summary>
     Contains,
 
@@ -119,4 +134,21 @@ public sealed class InsertableEndpointAttribute(Type dbContextType, string route
     public string? ControllerName { get; set; }
 
     public string? Namespace { get; set; }
+}
+
+/// <summary>Generates a GET query controller for the annotated entity.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false, AllowMultiple = false)]
+public sealed class QueryableEndpointAttribute(Type dbContextType, string route) : Attribute
+{
+    public Type DbContextType { get; } = dbContextType;
+
+    public string Route { get; } = route;
+
+    public string? ControllerName { get; set; }
+
+    public string? Namespace { get; set; }
+
+    public int DefaultLimit { get; set; } = Common.Query.QueryDefaults.DefaultLimit;
+
+    public int MaxLimit { get; set; } = Common.Query.QueryDefaults.MaxLimit;
 }

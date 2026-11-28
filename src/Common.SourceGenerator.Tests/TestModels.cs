@@ -34,4 +34,43 @@ public sealed record TestEntity
 public sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
 {
     public DbSet<TestEntity> TestEntities => Set<TestEntity>();
+
+    public DbSet<Widget> Widgets => Set<Widget>();
+}
+
+[DbQueryable]
+[QueryableEndpoint(typeof(TestDbContext), "api/widgets", DefaultLimit = 10, MaxLimit = 25)]
+public sealed record Widget
+{
+    [Key]
+    [DbQueryOps(Op.Eq, Op.Any)]
+    public required Guid Id { get; init; }
+
+    [DbTenant]
+    [DbQueryOps(Op.Eq)]
+    public required Guid TenantId { get; init; }
+
+    [DbQueryOps(Op.Eq, Op.Neq, Op.Any, Op.NotAny)]
+    public required string Status { get; init; }
+
+    [DbOrder]
+    [DbQueryOps(Op.Eq, Op.Contains, Op.StartsWith, Op.EndsWith, Op.Like, Op.ILike, Op.IsNull)]
+    public string? Name { get; init; }
+
+    [DbOrder]
+    [DbQueryOps(Op.Eq, Op.Gt, Op.Gte, Op.Lt, Op.Lte, Op.Between)]
+    public decimal Total { get; init; }
+
+    [DbQueryOps(Op.Eq)]
+    public bool Vip { get; init; }
+
+    [DbQueryOps(Op.Contains)]
+    public List<string> Tags { get; init; } = [];
+
+    [DbQueryOps(Op.IsNull)]
+    public DateTimeOffset? DeletedAt { get; init; }
+
+    [DbOrder]
+    [DbQueryOps(Op.Gt, Op.Gte, Op.Lt, Op.Lte)]
+    public required DateTimeOffset CreatedAt { get; init; }
 }

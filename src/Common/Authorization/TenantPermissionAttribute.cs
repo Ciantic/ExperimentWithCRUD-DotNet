@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
+using Common.Query;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,7 +57,13 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
                 + Permission
                 + "' permission.");
 
-        foreach (var tenantId in GetTenantIds(context.ActionArguments))
+        if (!TryGetTenantIds(context.ActionArguments, out var tenantIds))
+        {
+            context.Result = new ForbidResult();
+            return;
+        }
+
+        foreach (var tenantId in tenantIds)
         {
             var allowed = await checker
                 .HasPermissionAsync(user, tenantId, Permission, context.HttpContext.RequestAborted)
@@ -72,13 +79,38 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
         await next().ConfigureAwait(false);
     }
 
-    private IEnumerable<object> GetTenantIds(IDictionary<string, object?> arguments)
+    private bool TryGetTenantIds(IDictionary<string, object?> arguments, out List<object> tenantIds)
     {
+        tenantIds = [];
         var seen = new HashSet<object>();
 
         foreach (var argument in arguments.Values)
         {
-            if (argument is null || !IsBodyArgument(argument))
+            if (argument is null)
+            {
+                continue;
+            }
+
+            if (argument is IQueryTenantProvider queryTenantProvider)
+            {
+                var queryTenantIds = queryTenantProvider.GetTopLevelTenantIds();
+                if (queryTenantIds.Count == 0)
+                {
+                    return false;
+                }
+
+                foreach (var queryTenantId in queryTenantIds)
+                {
+                    if (seen.Add(queryTenantId))
+                    {
+                        tenantIds.Add(queryTenantId);
+                    }
+                }
+
+                continue;
+            }
+
+            if (!IsBodyArgument(argument))
             {
                 continue;
             }
@@ -97,10 +129,12 @@ public sealed class TenantPermissionAttribute(string permission) : Attribute, IA
 
                 if (property.GetValue(item) is { } tenantId && seen.Add(tenantId))
                 {
-                    yield return tenantId;
+                    tenantIds.Add(tenantId);
                 }
             }
         }
+
+        return true;
     }
 
     private static IEnumerable<object?> Enumerate(object argument) =>
