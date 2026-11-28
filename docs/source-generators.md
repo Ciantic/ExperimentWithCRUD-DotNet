@@ -8,7 +8,7 @@
 - `[InsertableEndpoint(typeof(MyDbContext), "api/things")]` generates a `{Entity}InsertController` that maps insert contracts to entities, defaults timestamps/version, and saves the batch.
 - Generated controllers resolve the context type from DI; it need not derive from `DbContext`. `InvoiceService` generated controllers take `IInvoiceDbContext`; the host registers `AddScoped<IInvoiceDbContext>(...)` pointing at the composed host context (`TestBackend`).
 - Generated endpoint controllers carry `[Authorize]` and `[TenantPermission("{entity}:{action}", TenantProperty = "{tenantProperty}")]`. Keep `EndpointPermissions` in the generator and `Common.Authorization.Permissions` aligned. Add no authorization code to generated handler bodies.
-- `Common.SourceGenerator.Tests` owns its own test entities/`TestDbContext`; it must not reference service projects such as `InvoiceService`.
+- `Common.SourceGenerator.Tests` and `Common.Tests` own their own self-contained test entities/`TestDbContext`; they must not reference example service projects such as `InvoiceService`, so removing `InvoiceService` never breaks core or generator tests.
 
 ## Generated Files on Disk
 - Generated `.g.cs` files are always written to disk so they can be inspected and navigated:

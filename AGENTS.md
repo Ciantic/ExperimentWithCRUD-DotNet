@@ -1,6 +1,6 @@
 # AGENTS
 
-This application is not in production: when making backwards-incompatible changes, old behavior need not be referenced or maintained.
+This repository showcases the **source generators** (`Common` + `Common.SourceGenerator`); `InvoiceService` is an example service module that can be removed without breaking core functionality or tests. Because this is not a production app, backwards-incompatible changes do not need to preserve old behavior.
 
 ## Stack & Layout
 - **.NET 11** (`ExampleInvoicingApp.slnx`, SDK in `global.json`), **EF Core 11 + Npgsql**, **PostgreSQL 18**.
@@ -17,7 +17,7 @@ This application is not in production: when making backwards-incompatible change
 ## Key Rules
 - **Style**: Use file-scoped namespaces, default EF table/column casing, and `sealed record` domain models with `required`/`init` (`User`/`Role` stay classes for Identity). Keep `TestBackend` as `Program`/`Main` with `[LoggerMessage]` logging (CA1848 is an error).
 - **Composition**: Services expose model fragments (`IInvoiceDbContext`, `UserDbContext`); `TestBackend.AppDbContext` composes the whole database. Non-EF SQL (triggers/views) uses idempotent `ISchemaScript` (`create or replace`) via `SchemaCreationService`.
-- **Source generators**: Rebuild the owning project after changing a generator or attributed model; never edit `.g.cs` files. Keep `EndpointPermissions` aligned with `Common.Authorization.Permissions`. `Common.SourceGenerator.Tests` must not reference service projects.
+- **Source generators**: Rebuild the owning project after changing a generator or attributed model; never edit `.g.cs` files. Keep `EndpointPermissions` aligned with `Common.Authorization.Permissions`. Core/generator tests (`Common.Tests`, `Common.SourceGenerator.Tests`) must stay self-contained and never reference example service projects like `InvoiceService`.
 - **Authorization**: Generated endpoints use `[Authorize]` + `[TenantPermission]`; never put auth logic in handler bodies. Global-only endpoints use `[Authorize(Policy = "{entity}:{action}")]`.
 
 ## Gotchas

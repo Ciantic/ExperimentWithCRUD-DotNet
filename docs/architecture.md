@@ -1,9 +1,11 @@
 # Architecture
 
+This repository showcases the **source generators** (`Common` + `Common.SourceGenerator`). `InvoiceService` is an example service module; removing it (and its tests/seeder references) to build a different domain should leave all core, `UserService`, and generator tests passing.
+
 ## Projects
 - `Common` — shared serialization (`CommonJsonOptions`), `Present<T>`, DB patch/insert attributes, validation helpers, permission authorization (`Authorization.Permissions`, `[TenantPermission]`, dynamic policy provider), and `Persistence.SchemaCreationService` for SQL the EF model cannot express.
 - `Common.SourceGenerator` — `netstandard2.0` Roslyn generator for `{Entity}Patch` / `{Entity}Insert` contracts and endpoints.
-- `InvoiceService` — invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`, registered as an `ISchemaScript` by `AddInvoiceService`. Ships no `DbContext`.
+- `InvoiceService` *(example module)* — example invoicing model exposed as `IInvoiceDbContext` static `ConfigureModel`/`ConfigureConventions`; trigger SQL in `InvoiceTriggers`, registered as an `ISchemaScript` by `AddInvoiceService`. Ships no `DbContext`.
 - `UserService` — ASP.NET Core Identity + `Tenant`/`Membership`, `UserDbContext` (unsealed, with a protected `DbContextOptions` constructor for derived hosts). `Membership.Permissions` holds tenant-scoped permission names (`text[]`), read through `ITenantPermissionService`. `AddUserService<TContext>()` registers Identity for `User`/`Role` against the host context; `AddDevelopmentUserAuthentication()` adds the dev-only `X-User` handler.
 - `MockData` — seeds the user context and the invoicing model (`MockDataSeeder`).
 - `TestBackend` — minimal API host; `AppDbContext : UserDbContext, IInvoiceDbContext` maps the whole database.
