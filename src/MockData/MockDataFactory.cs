@@ -26,9 +26,12 @@ public sealed record MockDataSet
 /// <summary>Creates the mock aggregate data used by seeds and development tools.</summary>
 public static class MockDataFactory
 {
+    public const string DefaultPassword = "Password123!";
+
     public static MockDataSet Create(DateTimeOffset? timestamp = null)
     {
         var now = timestamp ?? DateTimeOffset.UtcNow;
+        var passwordHasher = new PasswordHasher<User>();
 
         var acme = new Tenant { Id = TenantId.New(), Name = "Acme Oy" };
         var globex = new Tenant { Id = TenantId.New(), Name = "Globex Oy" };
@@ -45,6 +48,7 @@ public static class MockDataFactory
             SecurityStamp = Guid.CreateVersion7().ToString(),
             ConcurrencyStamp = Guid.CreateVersion7().ToString(),
         };
+        alice.PasswordHash = passwordHasher.HashPassword(alice, DefaultPassword);
 
         var bob = new User
         {
@@ -58,6 +62,7 @@ public static class MockDataFactory
             SecurityStamp = Guid.CreateVersion7().ToString(),
             ConcurrencyStamp = Guid.CreateVersion7().ToString(),
         };
+        bob.PasswordHash = passwordHasher.HashPassword(bob, DefaultPassword);
 
         // Global permissions are user claims and apply in every tenant. Alice is
         // the global admin; Bob only gets tenant-scoped permissions through his

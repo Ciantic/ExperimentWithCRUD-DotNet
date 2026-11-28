@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Common.Authorization;
@@ -7,6 +8,7 @@ using Common.Serialization;
 using UserService;
 using UserService.Authentication;
 using UserService.Authorization;
+using UserService.Controllers;
 using UserService.Models;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -27,11 +29,39 @@ public static class UserServiceCollectionExtensions
         services
             .AddIdentityCore<User>()
             .AddRoles<Role>()
+            .AddSignInManager()
             .AddEntityFrameworkStores<TContext>();
+
+        services
+            .AddAuthentication(IdentityConstants.ApplicationScheme)
+            .AddIdentityCookies(cookies =>
+            {
+                cookies.ApplicationCookie?.Configure(options =>
+                {
+                    options.Events.OnRedirectToLogin = context =>
+                    {
+                        context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    };
+                    options.Events.OnRedirectToAccessDenied = context =>
+                    {
+                        context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden;
+                        return Task.CompletedTask;
+                    };
+                });
+            });
 
         // The generated Insert contracts for the user model rely on the shared serializer policy.
         services.AddCommonJson();
 
+        // The host owns AddControllers(); the module only contributes its assembly so
+        // UserController is discovered when the host maps controllers.
+        services
+            .AddMvcCore()
+            .ConfigureApplicationPartManager(parts =>
+                parts.ApplicationParts.Add(new AssemblyPart(typeof(UserController).Assembly)));
+
+        services.TryAddScoped<UserDbContext>(sp => sp.GetRequiredService<TContext>());
         services.TryAddScoped<ITenantPermissionService, TenantPermissionService<TContext>>();
         services.TryAddScoped<ITenantPermissionChecker, MembershipTenantPermissionChecker>();
 
@@ -47,8 +77,17 @@ public static class UserServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        const string policyScheme = "DevUserOrCookie";
+
         services
-            .AddAuthentication(DevUserAuthenticationHandler.SchemeName)
+            .AddAuthentication(policyScheme)
+            .AddPolicyScheme(policyScheme, policyScheme, options =>
+            {
+                options.ForwardDefaultSelector = context =>
+                    context.Request.Headers.ContainsKey(DevUserAuthenticationHandler.UserHeader)
+                        ? DevUserAuthenticationHandler.SchemeName
+                        : IdentityConstants.ApplicationScheme;
+            })
             .AddScheme<AuthenticationSchemeOptions, DevUserAuthenticationHandler>(
                 DevUserAuthenticationHandler.SchemeName,
                 static _ => { });
