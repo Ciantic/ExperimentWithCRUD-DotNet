@@ -1,13 +1,22 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Common.TypeScript;
 
 namespace InvoiceService.Primitives;
 
 /// <summary>E-mail address value object. Validity is checked at validation boundaries.</summary>
 [JsonConverter(typeof(EmailAddressJsonConverter))]
-public readonly record struct EmailAddress(string Value) : IValidatableObject
+public readonly record struct EmailAddress(string Value) : IValidatableObject, ITypeScriptType
 {
+    public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
+    {
+        Name = nameof(EmailAddress),
+        TypeScriptType = """string & Brand<"EmailAddress">""",
+        ZodSchema = """z.email().brand<"EmailAddress">()""",
+        Description = "E-mail address value object.",
+        UsesBrand = true,
+    };
     private static readonly EmailAddressAttribute Validator = new();
 
     public static EmailAddress From(string value) => new(value.Trim());

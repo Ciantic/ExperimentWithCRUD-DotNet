@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Common.TypeScript;
 
 namespace InvoiceService.Primitives;
 
@@ -8,8 +9,16 @@ namespace InvoiceService.Primitives;
 /// Monetary amount with two decimals. Maps to <c>numeric(14,2)</c>.
 /// </summary>
 [JsonConverter(typeof(MoneyJsonConverter))]
-public readonly record struct Money(decimal Amount)
+public readonly record struct Money(decimal Amount) : ITypeScriptType
 {
+    public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
+    {
+        Name = nameof(Money),
+        TypeScriptType = """string & Brand<"Money">""",
+        ZodSchema = """z.string().regex(/^-?\d+(?:\.\d{1,2})?$/).brand<"Money">()""",
+        Description = "Monetary amount with up to two decimal places.",
+        UsesBrand = true,
+    };
     public static Money Zero => new(0m);
 
     public static Money From(decimal amount) =>

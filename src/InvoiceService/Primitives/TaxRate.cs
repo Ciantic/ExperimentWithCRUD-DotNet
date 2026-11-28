@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Common.TypeScript;
 
 namespace InvoiceService.Primitives;
 
@@ -8,8 +9,16 @@ namespace InvoiceService.Primitives;
 /// A tax rate stored as a fraction (0.2550 == 25.50 %). Maps to <c>numeric(5,4)</c>.
 /// </summary>
 [JsonConverter(typeof(TaxRateJsonConverter))]
-public readonly record struct TaxRate(decimal Value)
+public readonly record struct TaxRate(decimal Value) : ITypeScriptType
 {
+    public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
+    {
+        Name = nameof(TaxRate),
+        TypeScriptType = """string & Brand<"TaxRate">""",
+        ZodSchema = """z.string().regex(/^-?\d+(?:\.\d+)?(?:\s*%)?$/).brand<"TaxRate">()""",
+        Description = "Tax rate formatted as a percentage string (e.g. '25.5 %') or decimal fraction.",
+        UsesBrand = true,
+    };
     public decimal Percent => Value * 100m;
 
     public static TaxRate FromPercent(decimal percent) => new(percent / 100m);

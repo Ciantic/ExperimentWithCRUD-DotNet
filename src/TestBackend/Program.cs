@@ -1,7 +1,11 @@
 using Common.Persistence;
 using Common.Serialization;
+using Common.TypeScript;
 using InvoiceService;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MockData;
 using Npgsql;
 using PgTestServer;
@@ -27,9 +31,11 @@ public static class Program
         // mock data is inserted.
         var useTestDatabase = args.Contains("--test-db", StringComparer.OrdinalIgnoreCase);
         var showSchema = args.Contains("--show-schema", StringComparer.OrdinalIgnoreCase);
+        var emitTsIndex = Array.FindIndex(args, a => string.Equals(a, "--emit-ts", StringComparison.OrdinalIgnoreCase));
+        var emitTs = emitTsIndex >= 0;
 
         NpgsqlDataSource? testDatabase = null;
-        if (useTestDatabase && !showSchema)
+        if (useTestDatabase && !showSchema && !emitTs)
         {
             var server = await PgtestServer.StartAsync();
             testDatabase = await server.DatabaseAsync();
@@ -80,6 +86,37 @@ public static class Program
             var schema = scope.ServiceProvider.GetRequiredService<SchemaCreationService>();
 
             await Console.Out.WriteLineAsync(schema.GenerateCreateScript(appDb.Database));
+            return;
+        }
+
+        if (emitTs)
+        {
+            var apiDescriptions = app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
+            var jsonOptions = app.Services.GetService<IOptions<JsonOptions>>()?.Value.JsonSerializerOptions
+                ?? CommonJsonOptions.Default;
+
+            var emitter = new TypeScriptEmitter(jsonOptions);
+            var output = emitter.Emit(apiDescriptions);
+
+            var targetPath = emitTsIndex + 1 < args.Length && !args[emitTsIndex + 1].StartsWith('-')
+                ? args[emitTsIndex + 1]
+                : null;
+
+            if (targetPath is not null)
+            {
+                var directory = Path.GetDirectoryName(Path.GetFullPath(targetPath));
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                await File.WriteAllTextAsync(targetPath, output);
+            }
+            else
+            {
+                await Console.Out.WriteAsync(output);
+            }
+
             return;
         }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Common.TypeScript;
 
 namespace InvoiceService.Primitives;
 
@@ -7,8 +8,16 @@ namespace InvoiceService.Primitives;
 /// ISO 639-1 language code (e.g. <c>fi</c>, <c>en</c>).
 /// </summary>
 [JsonConverter(typeof(LanguageCodeJsonConverter))]
-public readonly record struct LanguageCode(string Value)
+public readonly record struct LanguageCode(string Value) : ITypeScriptType
 {
+    public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
+    {
+        Name = nameof(LanguageCode),
+        TypeScriptType = """string & Brand<"LanguageCode">""",
+        ZodSchema = """z.string().regex(/^[a-zA-Z]{2}$/).brand<"LanguageCode">()""",
+        Description = "ISO 639-1 language code (e.g. 'fi', 'en').",
+        UsesBrand = true,
+    };
     public static LanguageCode From(string value) => new(value.Trim().ToLowerInvariant());
 
     public override string ToString() => Value;
