@@ -232,6 +232,7 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
         source.AppendLine("using System.Threading.Tasks;");
         source.AppendLine("using Common.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Authorization;");
+        source.AppendLine("using Microsoft.AspNetCore.Http;");
         source.AppendLine("using Microsoft.AspNetCore.Mvc;");
         source.AppendLine("using Microsoft.EntityFrameworkCore;");
         source.AppendLine();
@@ -248,6 +249,9 @@ public sealed class InsertEndpointGenerator : IIncrementalGenerator
         source.Append("public sealed class ").Append(controllerName).Append('(').Append(dbContextTypeName).AppendLine(" dbContext) : ControllerBase");
         source.AppendLine("{");
         source.AppendLine("    [HttpPost]");
+        source.Append("    [ProducesResponseType<").Append(keyType).AppendLine("[]>(StatusCodes.Status201Created)]");
+        source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]");
+        source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]");
         source.AppendLine("    public async Task<IActionResult> InsertAsync(");
         source.Append("        [FromBody] ").Append(insertType).AppendLine("[] inserts,");
         source.AppendLine("        CancellationToken cancellationToken)");

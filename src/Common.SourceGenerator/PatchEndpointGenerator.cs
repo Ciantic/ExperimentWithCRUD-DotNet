@@ -240,6 +240,7 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.AppendLine("using Common;");
         source.AppendLine("using Common.Authorization;");
         source.AppendLine("using Microsoft.AspNetCore.Authorization;");
+        source.AppendLine("using Microsoft.AspNetCore.Http;");
         source.AppendLine("using Microsoft.AspNetCore.Mvc;");
         source.AppendLine("using Microsoft.EntityFrameworkCore;");
         source.AppendLine("using Microsoft.EntityFrameworkCore.Query;");
@@ -257,6 +258,10 @@ public sealed class PatchEndpointGenerator : IIncrementalGenerator
         source.Append("public sealed class ").Append(controllerName).Append('(').Append(dbContextTypeName).AppendLine(" dbContext) : ControllerBase");
         source.AppendLine("{");
         source.AppendLine("    [HttpPatch]");
+        source.AppendLine("    [ProducesResponseType(StatusCodes.Status204NoContent)]");
+        source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]");
+        source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]");
+        source.AppendLine("    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]");
         source.AppendLine("    public async Task<IActionResult> PatchAsync(");
         source.Append("        [FromBody] ").Append(patchType).AppendLine("[] patches,");
         source.AppendLine("        CancellationToken cancellationToken)");

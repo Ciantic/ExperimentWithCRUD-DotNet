@@ -19,8 +19,10 @@ public sealed class GeneratorOutputTests
 
         [DbPatchable]
         [DbInsertable]
+        [DbQueryable]
         [PatchableEndpoint(typeof(SampleDbContext), "api/samples")]
         [InsertableEndpoint(typeof(SampleDbContext), "api/samples")]
+        [QueryableEndpoint(typeof(SampleDbContext), "api/samples")]
         public sealed record Sample
         {
             [Key]
@@ -57,6 +59,10 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SamplePatchController", generated, StringComparison.Ordinal);
         Assert.Contains("[Route(\"api/samples\")]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType(StatusCodes.Status204NoContent)]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]", generated, StringComparison.Ordinal);
         Assert.Contains(
             "[TenantPermission(\"sample:patch\", TenantProperty = \"TenantId\")]",
             generated,
@@ -89,6 +95,9 @@ public sealed class GeneratorOutputTests
 
         Assert.Contains("public sealed class SampleInsertController", generated, StringComparison.Ordinal);
         Assert.Contains("[HttpPost]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<global::System.Guid[]>(StatusCodes.Status201Created)]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]", generated, StringComparison.Ordinal);
+        Assert.Contains("[ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]", generated, StringComparison.Ordinal);
         Assert.Contains(
             "[TenantPermission(\"sample:insert\", TenantProperty = \"TenantId\")]",
             generated,
@@ -110,6 +119,27 @@ public sealed class GeneratorOutputTests
             generated,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Version = insert.Version", generated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GeneratesQueryControllerWithResponseMetadata()
+    {
+        var result = RunGenerators();
+        var generated = string.Join(
+            Environment.NewLine,
+            result.Results.SelectMany(runResult => runResult.GeneratedSources)
+                .Select(source => source.SourceText.ToString()));
+
+        Assert.Contains("public sealed partial class SampleQueryController", generated, StringComparison.Ordinal);
+        Assert.Contains("[HttpGet]", generated, StringComparison.Ordinal);
+        Assert.Contains(
+            "[ProducesResponseType<IReadOnlyList<global::Sample.SampleProjection>>(StatusCodes.Status200OK)]",
+            generated,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]",
+            generated,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,8 +246,10 @@ public sealed class GeneratorOutputTests
         var driver = CSharpGeneratorDriver.Create(
             [
                 new DbContractGenerator().AsSourceGenerator(),
+                new DbQueryGenerator().AsSourceGenerator(),
                 new PatchEndpointGenerator().AsSourceGenerator(),
                 new InsertEndpointGenerator().AsSourceGenerator(),
+                new QueryEndpointGenerator().AsSourceGenerator(),
             ],
             parseOptions: parseOptions);
 
