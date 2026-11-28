@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { ApiError, BadRequestError, ConflictError, NotFoundError, UnauthorizedError } from "../errors.js";
 import { encodeQueryString, type HttpOperation } from "../operations.js";
-import { InvoiceIdSchema, InvoiceProjectionSchema, LoggedInUserResponseSchema, type InvoiceId, type InvoiceInsert, type InvoicePatch, type InvoiceProjection, type InvoiceQuery, type LoggedInUserResponse, type LoginRequest, type ProblemDetails } from "./types.js";
+import { InvoiceIdSchema, InvoiceProjectionSchema, LoggedInUserResponseSchema, type InvoiceId, type InvoiceInsert, type InvoicePatch, type InvoiceProjection, type InvoiceQuery, type InvoiceSelected, type LoggedInUserResponse, type LoginRequest, type ProblemDetails } from "./types.js";
 
 export class AlreadyLoggedInError extends ApiError<409, ProblemDetails> {
   readonly status = 409 as const;
@@ -21,13 +21,13 @@ export function helloWorld(options?: { readonly id?: string }): HttpOperation<st
   };
 }
 
-export function invoiceQuery(query?: InvoiceQuery, options?: { readonly id?: string }): HttpOperation<InvoiceProjection[], BadRequestError> {
+export function invoiceQuery<const TQuery extends InvoiceQuery | undefined = undefined>(query?: TQuery, options?: { readonly id?: string }): HttpOperation<InvoiceSelected<TQuery>[], BadRequestError> {
   return {
     kind: "request",
     operationId: "invoiceQuery",
     method: "GET",
     path: "/api/invoices" + encodeQueryString(query),
-    responseSchema: z.array(InvoiceProjectionSchema),
+    responseSchema: z.array(InvoiceProjectionSchema) as unknown as z.ZodType<InvoiceSelected<TQuery>[]>,
     errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }],
     ...(options?.id !== undefined ? { id: options.id } : {}),
   };

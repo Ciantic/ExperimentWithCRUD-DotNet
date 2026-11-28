@@ -98,3 +98,22 @@ export function encodeQueryString(query: unknown): string {
 
   return `?q=${encodeURIComponent(JSON.stringify(query))}`;
 }
+
+/**
+ * Narrows an entity's full field map based on a literal `select` tuple.
+ * - Omitted, `null`, or `[]` returns all `TFields` (matching server behavior).
+ * - A wide `keyof TFields` array returns `Partial<TFields>`.
+ * - A literal tuple `["id", "number"]` returns `{ id: ...; number: ... }`.
+ */
+export type SelectedFields<
+  TFields,
+  TSelect extends readonly (keyof TFields)[] | null | undefined,
+> = [TSelect] extends [null | undefined]
+  ? TFields
+  : TSelect extends readonly (infer K extends keyof TFields)[]
+    ? [K] extends [never]
+      ? TFields
+      : keyof TFields extends K
+        ? Partial<TFields>
+        : { [P in K]: TFields[P] }
+    : TFields;

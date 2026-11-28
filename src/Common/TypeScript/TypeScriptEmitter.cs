@@ -44,6 +44,7 @@ public sealed class TypeScriptEmitter
     private readonly HashSet<Type> _visited = [];
     private readonly HashSet<Type> _recursiveTypes = [];
     private bool _usesBrand;
+    private bool _usesSelectedFields;
 
     public TypeScriptEmitter(
         JsonSerializerOptions? jsonOptions = null,
@@ -114,6 +115,10 @@ public sealed class TypeScriptEmitter
             header.Append("import type { Brand } from \"")
                 .Append(_options.BrandImportPath)
                 .AppendLine("\";");
+        }
+        if (_usesSelectedFields)
+        {
+            header.AppendLine("import type { SelectedFields } from \"../operations.js\";");
         }
         header.AppendLine();
         header.Append(body);
@@ -201,12 +206,28 @@ public sealed class TypeScriptEmitter
                 .FirstOrDefault();
 
             var hasResponseBody = successResponse?.Type is not null && successResponse.Type != typeof(void);
-            var resTsType = hasResponseBody ? ToTsType(successResponse!.Type!, false) : "void";
-            var resZodSchema = hasResponseBody ? ToZodSchema(successResponse!.Type!, false, false) : "z.void()";
+            var queryProjectionEntity = queryParam?.Type is not null && hasResponseBody
+                ? TryGetQueryProjectionEntityName(queryParam.Type, successResponse!.Type!)
+                : null;
 
-            if (hasResponseBody)
+            string resTsType;
+            string resZodSchema;
+            if (queryProjectionEntity is not null)
             {
+                var selectedName = $"{queryProjectionEntity}Selected";
+                typeImports.Add(selectedName);
                 CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
+                resTsType = $"{selectedName}<TQuery>[]";
+                resZodSchema = $"{ToZodSchema(successResponse!.Type!, false, false)} as unknown as z.ZodType<{resTsType}>";
+            }
+            else
+            {
+                resTsType = hasResponseBody ? ToTsType(successResponse!.Type!, false) : "void";
+                resZodSchema = hasResponseBody ? ToZodSchema(successResponse!.Type!, false, false) : "z.void()";
+                if (hasResponseBody)
+                {
+                    CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
+                }
             }
 
             var errorTypes = new List<string>();
@@ -253,11 +274,21 @@ public sealed class TypeScriptEmitter
 
             var errUnion = errorTypes.Count > 0 ? string.Join(" | ", errorTypes) : "never";
 
+            var fnGenerics = "";
             var fnParams = new List<string>();
             if (queryParam?.Type is not null)
             {
+                var queryTsType = ToTsType(queryParam.Type, false);
                 CollectTypeOnlyImports(queryParam.Type, typeImports);
-                fnParams.Add($"query?: {ToTsType(queryParam.Type, false)}");
+                if (queryProjectionEntity is not null)
+                {
+                    fnGenerics = $"<const TQuery extends {queryTsType} | undefined = undefined>";
+                    fnParams.Add("query?: TQuery");
+                }
+                else
+                {
+                    fnParams.Add($"query?: {queryTsType}");
+                }
             }
             else if (bodyParam?.Type is not null)
             {
@@ -266,7 +297,7 @@ public sealed class TypeScriptEmitter
             }
             fnParams.Add("options?: { readonly id?: string }");
 
-            sb.Append("export function ").Append(operationId).Append('(')
+            sb.Append("export function ").Append(operationId).Append(fnGenerics).Append('(')
                 .Append(string.Join(", ", fnParams))
                 .Append("): HttpOperation<").Append(resTsType).Append(", ").Append(errUnion).AppendLine("> {");
             sb.AppendLine("  return {");
@@ -723,6 +754,204 @@ public sealed class TypeScriptEmitter
             sb.AppendLine(line);
         }
         sb.AppendLine("});");
+
+        if (TryGetQueryProjectionMetadata(type, out var entityName, out var fieldEnumType))
+        {
+            EmitQuerySelectionHelpers(sb, type, entityName, fieldEnumType);
+        }
+    }
+
+    private void EmitQuerySelectionHelpers(
+        StringBuilder sb,
+        Type projectionType,
+        string entityName,
+        Type fieldEnumType)
+    {
+        _usesSelectedFields = true;
+
+        var fieldJsonNames = Enum.GetNames(fieldEnumType)
+            .Select(n => JsonNamingPolicy.CamelCase.ConvertName(n))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var typeInfo = _jsonOptions.GetTypeInfo(projectionType);
+        var fieldsTypeName = $"{entityName}Fields";
+        var fieldEnumName = _typeNames.TryGetValue(fieldEnumType, out var fn)
+            ? fn
+            : $"{entityName}Field";
+
+        sb.AppendLine();
+        sb.Append("export type ").Append(fieldsTypeName).AppendLine(" = {");
+
+        var includeProperties = new List<(string JsonName, Type PropType, bool IsNullable)>();
+
+        foreach (var prop in typeInfo.Properties)
+        {
+            var memberInfo = prop.AttributeProvider as PropertyInfo;
+            var nullability = memberInfo is not null ? NullabilityContext.Create(memberInfo) : null;
+            var isPresent = IsPresentType(prop.PropertyType, out var presentInner);
+            var effectiveType = isPresent ? presentInner : prop.PropertyType;
+
+            var isNullable = isPresent
+                ? (nullability?.GenericTypeArguments.FirstOrDefault()?.ReadState == NullabilityState.Nullable
+                    || Nullable.GetUnderlyingType(effectiveType) is not null)
+                : (nullability?.ReadState == NullabilityState.Nullable
+                    || Nullable.GetUnderlyingType(effectiveType) is not null);
+
+            if (fieldJsonNames.Contains(prop.Name))
+            {
+                var tsType = ToTsType(effectiveType, isNullable);
+                sb.Append("  ").Append(prop.Name).Append(": ").Append(tsType).AppendLine(";");
+            }
+            else
+            {
+                includeProperties.Add((prop.Name, effectiveType, isNullable));
+            }
+        }
+
+        sb.AppendLine("};");
+
+        var includeType = projectionType.Assembly.GetType($"{projectionType.Namespace}.{entityName}Include");
+        var queryType = projectionType.Assembly.GetType($"{projectionType.Namespace}.{entityName}Query");
+        var refIncludeType = projectionType.Assembly.GetType($"{projectionType.Namespace}.{entityName}ReferenceInclude");
+
+        var queryConstraints = new List<string>();
+        if (queryType is not null && _typeNames.TryGetValue(queryType, out var queryTypeName))
+        {
+            queryConstraints.Add(queryTypeName);
+        }
+        if (refIncludeType is not null && _typeNames.TryGetValue(refIncludeType, out var refIncludeName))
+        {
+            queryConstraints.Add(refIncludeName);
+        }
+        var queryConstraint = queryConstraints.Count > 0
+            ? string.Join(" | ", queryConstraints)
+            : "unknown";
+
+        if (includeType is not null && _typeNames.TryGetValue(includeType, out var includeTypeName))
+        {
+            var includeTypeInfo = _jsonOptions.GetTypeInfo(includeType);
+            var includedName = $"{entityName}Included";
+
+            sb.AppendLine();
+            sb.Append("export type ").Append(includedName)
+                .Append("<TInclude extends ").Append(includeTypeName).Append(" | null | undefined> = ");
+
+            var branchExprs = new List<string>();
+            foreach (var incProp in includeTypeInfo.Properties)
+            {
+                var incInnerType = UnwrapNullable(incProp.PropertyType);
+                if (!_typeNames.TryGetValue(incInnerType, out var incArgTypeName))
+                {
+                    continue;
+                }
+
+                var projMatch = includeProperties.FirstOrDefault(p =>
+                    string.Equals(p.JsonName, incProp.Name, StringComparison.Ordinal));
+                if (projMatch.PropType is null)
+                {
+                    continue;
+                }
+
+                string targetSelectedExpr;
+                if (TryGetCollectionElementType(projMatch.PropType, out var elemProj)
+                    && elemProj.Name.EndsWith("Projection", StringComparison.Ordinal))
+                {
+                    var targetEntity = elemProj.Name[..^"Projection".Length];
+                    targetSelectedExpr = $"{targetEntity}Selected<C>[]";
+                }
+                else
+                {
+                    var elemProjSingle = UnwrapNullable(projMatch.PropType);
+                    if (!elemProjSingle.Name.EndsWith("Projection", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var targetEntity = elemProjSingle.Name[..^"Projection".Length];
+                    targetSelectedExpr = projMatch.IsNullable
+                        ? $"{targetEntity}Selected<C> | null"
+                        : $"{targetEntity}Selected<C>";
+                }
+
+                var wideSelectedExpr = targetSelectedExpr.Replace("<C>", "<NonNullable<C>>", StringComparison.Ordinal);
+
+                branchExprs.Add(
+                    $"(TInclude extends {{ readonly {incProp.Name}: infer C extends {incArgTypeName} }} " +
+                    $"? {{ {incProp.Name}: {targetSelectedExpr} }} " +
+                    $": TInclude extends {{ readonly {incProp.Name}?: infer C extends {incArgTypeName} | null | undefined }} " +
+                    $"? {incArgTypeName} extends NonNullable<C> " +
+                    $"? {{ {incProp.Name}?: {wideSelectedExpr} }} " +
+                    $": unknown " +
+                    $": unknown)");
+            }
+
+            sb.AppendLine(branchExprs.Count > 0 ? string.Join(" & ", branchExprs) + ";" : "unknown;");
+
+            sb.AppendLine();
+            sb.Append("export type ").Append(entityName).Append("Selected<TQuery extends ")
+                .Append(queryConstraint).AppendLine(" | undefined = undefined> =");
+            sb.Append("  SelectedFields<").Append(fieldsTypeName).AppendLine(",");
+            sb.Append("    TQuery extends { readonly select: infer S extends readonly ").Append(fieldEnumName).AppendLine("[] | null | undefined }");
+            sb.AppendLine("      ? S");
+            sb.Append("      : TQuery extends { readonly select?: infer S extends readonly ").Append(fieldEnumName).AppendLine("[] | null | undefined }");
+            sb.Append("        ? (S extends readonly (infer K)[] ? (").Append(fieldEnumName).AppendLine(" extends K ? S : undefined) : undefined)");
+            sb.AppendLine("        : undefined");
+            sb.Append("  > & (TQuery extends { readonly include: infer I extends ").Append(includeTypeName).AppendLine(" }");
+            sb.Append("    ? ").Append(includedName).AppendLine("<I>");
+            sb.Append("    : TQuery extends { readonly include?: infer I extends ").Append(includeTypeName).AppendLine(" | null | undefined }");
+            sb.Append("      ? (").Append(includeTypeName).Append(" extends NonNullable<I> ? ").Append(includedName).AppendLine("<NonNullable<I>> : unknown)");
+            sb.AppendLine("      : unknown);");
+        }
+        else
+        {
+            sb.AppendLine();
+            sb.Append("export type ").Append(entityName).Append("Selected<TQuery extends ")
+                .Append(queryConstraint).AppendLine(" | undefined = undefined> =");
+            sb.Append("  SelectedFields<").Append(fieldsTypeName).AppendLine(",");
+            sb.Append("    TQuery extends { readonly select: infer S extends readonly ").Append(fieldEnumName).AppendLine("[] | null | undefined }");
+            sb.AppendLine("      ? S");
+            sb.Append("      : TQuery extends { readonly select?: infer S extends readonly ").Append(fieldEnumName).AppendLine("[] | null | undefined }");
+            sb.Append("        ? (S extends readonly (infer K)[] ? (").Append(fieldEnumName).AppendLine(" extends K ? S : undefined) : undefined)");
+            sb.AppendLine("        : undefined");
+            sb.AppendLine("  >;");
+        }
+    }
+
+    private static bool TryGetQueryProjectionMetadata(
+        Type type,
+        out string entityName,
+        out Type fieldEnumType)
+    {
+        if (type.Name.EndsWith("Projection", StringComparison.Ordinal))
+        {
+            entityName = type.Name[..^"Projection".Length];
+            var candidate = type.Assembly.GetType($"{type.Namespace}.{entityName}Field");
+            if (candidate is not null && candidate.IsEnum)
+            {
+                fieldEnumType = candidate;
+                return true;
+            }
+        }
+
+        entityName = null!;
+        fieldEnumType = null!;
+        return false;
+    }
+
+    private static string? TryGetQueryProjectionEntityName(Type queryType, Type responseType)
+    {
+        if (!queryType.Name.EndsWith("Query", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (!TryGetCollectionElementType(responseType, out var elem))
+        {
+            return null;
+        }
+
+        var entityName = queryType.Name[..^"Query".Length];
+        return elem.Name == entityName + "Projection" ? entityName : null;
     }
 
     private string ToTsType(Type type, bool isNullable)
