@@ -24,6 +24,7 @@ builder.Services.AddBatchTransactions<AppDbContext>(options =>
 {
     options.MaxOperations = 100;      // default: max leaf HTTP requests across the whole batch
     options.MaxTransactionDepth = 8;  // default: max nested transaction depth
+    options.BatchPath = "/api/batch"; // default: path used to reject recursive calls
 });
 
 var app = builder.Build();
@@ -38,6 +39,10 @@ app.MapControllers();
 Placing `UseBatching()` after `UseAuthentication()` and before `UseRouting()`
 lets each sub-request re-enter routing and authorization while reusing the
 authenticated `ClaimsPrincipal` from the outer request.
+
+`BatchOptions.BatchPath` controls the path used for recursive-call detection and
+defaults to `/api/batch`; the controller route itself is fixed at
+`POST /api/batch`.
 
 ## Request and response
 
@@ -61,11 +66,11 @@ The root payload is always a JSON array of entries. Each entry is either:
         ]
       },
       {
-        "id": "rows",
-        "method": "POST",
-        "path": "/api/invoicerows",
+        "id": "patch",
+        "method": "PATCH",
+        "path": "/api/invoices",
         "body": [
-          { "tenantId": "...", "invoiceId": "0195a1b2-...", "description": "Work", "quantity": 2, "unitPrice": 100 }
+          { "id": "0195a1b2-...", "tenantId": "...", "version": 0, "notes": "Created in a batch" }
         ]
       }
     ]
@@ -73,7 +78,7 @@ The root payload is always a JSON array of entries. Each entry is either:
   {
     "id": "read-back",
     "method": "GET",
-    "path": "/api/invoices?limit=10"
+    "path": "/api/invoices?q={\"filters\":{\"tenantId\":\"...\"},\"limit\":10}"
   }
 ]
 ```
@@ -88,7 +93,7 @@ Response (`200 OK`):
     "committed": true,
     "results": [
       { "id": "inv", "kind": "request", "status": 201, "body": [...] },
-      { "id": "rows", "kind": "request", "status": 201, "body": [...] }
+      { "id": "patch", "kind": "request", "status": 204 }
     ]
   },
   {

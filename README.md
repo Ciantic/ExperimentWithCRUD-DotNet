@@ -2,6 +2,18 @@
 
 Showcase for Roslyn **source generators** (`Common` + `Common.SourceGenerator`) that emit patch, insert, and query contracts and ASP.NET Core controllers from domain models. `InvoiceService` is an example service module included for demonstration—removing it to build a different domain leaves core infrastructure, `UserService`, and all core/generator tests (`Common.Tests`, `Common.SourceGenerator.Tests`) intact.
 
+## Documentation
+
+Start with the [documentation index](docs/README.md):
+
+| Guide | Covers |
+| ----- | ------ |
+| [Architecture](docs/architecture.md) | projects, EF Core composition, schema scripts, host wiring, and tests |
+| [Source generators & contracts](docs/source-generators.md) | patch/insert/query attributes, generated endpoints, `Present<T>`, validation, JSON, and diagnostics |
+| [Permissions](docs/permissions.md) | global claims, tenant-scoped permissions, and endpoint attributes |
+| [Querying](docs/querying.md) | `[DbQueryable]`, filters, ordering, `include`, limits, and query authorization |
+| [Batching](docs/batching.md) | `POST /api/batch`, transactions, nested transaction blocks, and guardrails |
+
 ## Layout
 
 ```
@@ -10,8 +22,9 @@ global.json                   Pinned SDK version
 Directory.Build.props         Shared compiler, analysis and packaging settings
 Directory.Build.targets        Shared targets (emits source-generated files under obj/)
 Directory.Packages.props      Central Package Management (single source for NuGet versions)
+docs/                         # detailed guides (start at docs/README.md)
 src/
-  Common/                     # shared infrastructure, Present<T>, DB contracts, authorization
+  Common/                     # shared infrastructure: contracts, query AST, batching, authorization
     Common.csproj
   Common.SourceGenerator/     # Roslyn generators for patch/insert/query contracts and controllers
     Common.SourceGenerator.csproj
@@ -46,7 +59,7 @@ project.
 
 ```bash
 dotnet build ExampleInvoicingApp.slnx
-dotnet test
+dotnet test ExampleInvoicingApp.slnx
 dotnet pack -c Release
 ```
 
@@ -86,8 +99,8 @@ through `SchemaCreationService` after the tables are created.
 
 ## Authorization
 
-Generated PATCH and POST controllers declare the permission they need from the
-entity name (lowercased, so `InvoiceRow` becomes `invoicerow`):
+Generated PATCH, POST, and query controllers declare the permission they need
+from the entity name (lowercased, so `InvoiceRow` becomes `invoicerow`):
 
 ```csharp
 [ApiController]
@@ -108,10 +121,15 @@ the request body:
    `Membership.Permissions` for each tenant; any tenant without the permission
    returns `403`.
 3. An empty body or a tenant that cannot be determined is left to the handler
-   (which already returns `400` for an empty batch).
+   (PATCH/INSERT handlers return `400` for an empty batch).
 
 Note that `[ApiController]` model validation runs before action filters, so a
 malformed body still returns `400` regardless of permissions.
+
+Generated query controllers use the same attribute, but read the tenant from the
+top-level `tenantId` filter; active `include` branches also require
+`{target}:query`. See [querying.md](docs/querying.md#authorization) and
+[permissions.md](docs/permissions.md).
 
 ### Global-only permissions
 
@@ -156,16 +174,12 @@ Identity storage and the development authentication scheme come from
 Identity for `User`/`Role` against the host context (plus the tenant permission
 checker), and `builder.Services.AddDevelopmentUserAuthentication()` adds the
 dev-only handler. `TestBackend` uses the latter: pass a seeded user name or id in
-the `X-User` header. Mock Alice has the global `invoice:patch`/`invoice:insert`
-claims; mock Bob has only tenant permissions — `invoice:patch` in Acme and
+the `X-User` header. Mock Alice has the global `invoice:patch`,
+`invoice:insert`, and query claims for invoices, invoice rows, and customers;
+mock Bob has only tenant permissions — `invoice:patch` in Acme and
 `invoice:insert` in Globex.
 
-See the `docs/` guides for details:
-- [docs/architecture.md](docs/architecture.md) — project structure, EF Core composition, and schema scripts
-- [docs/source-generators.md](docs/source-generators.md) — patch/insert generators, `Present<T>`, validation, and JSON
-- [docs/permissions.md](docs/permissions.md) — global and tenant-scoped permissions
-- [docs/querying.md](docs/querying.md) — `[DbQueryable]`, `[QueryableEndpoint]`, filters, ordering, and `include`
-- [docs/batching.md](docs/batching.md) — `POST /api/batch` transactional request batching
+See [docs/README.md](docs/README.md) for the full documentation map.
 
 ```bash
 curl -X PATCH http://localhost:5000/api/invoices \
@@ -185,8 +199,7 @@ By default the backend uses the `ConnectionStrings:Postgres` database. Passing
 `--test-db` starts a disposable Podman-managed `postgres:18` container, creates
 a fresh database with `EnsureCreated` from the app model, seeds mock data, and
 registers the context against it; the container is removed when the app exits.
-Put `--test-db` last when combining it with other switches (a valueless
-`--switch` consumes the following argument).
+The seeder is not idempotent, so `--test-db` seeds only a fresh database.
 
 Passing `--show-schema` prints the DDL generated from the app model plus the
 registered schema scripts (the invoice triggers) to standard output, then exits
@@ -207,15 +220,15 @@ so tests are isolated even from database-wide APIs like EF Core's
 
 | Project | Description |
 | ------- | ----------- |
-| `Common` | Shared primitives (`Present<T>`), DB contract attributes, validation, schema scripts, and permission authorization. |
+| `Common` | Shared primitives (`Present<T>`), contract attributes, query infrastructure, batching, validation, schema scripts, and permission authorization. |
 | `Common.SourceGenerator` | `netstandard2.0` Roslyn generators for patch, insert, and query contracts and endpoints. |
 | `Common.Tests` | Self-contained tests for `Common` (no dependency on example services). |
 | `Common.SourceGenerator.Tests` | Self-contained generator output and controller tests (no dependency on example services). |
 | `InvoiceService` | *(Example)* Invoicing domain, EF model fragment (`IInvoiceDbContext`), triggers, and generated controllers. |
-| `InvoiceService.Tests` | *(Example)* Invoicing model and endpoint tests. |
+| `InvoiceService.Tests` | *(Example)* Invoicing model mapping, trigger/schema registration, service registration, and value-object JSON tests. |
 | `UserService` | User and identity management (ASP.NET Core Identity), `Tenant`/`Membership` with tenant permissions. |
 | `UserService.Tests` | User model mapping, membership permissions, and registration tests. |
 | `MockData` | Mock data seeding for the user and example invoicing services. |
 | `PgTestServer` | Test support library for a disposable Podman-managed PostgreSQL server. |
 | `PgTestServer.Tests` | Tests for `PgTestServer`. |
-| `TestBackend` | Minimal API host; `AppDbContext` composes the service model fragments. |
+| `TestBackend` | Minimal API host; `AppDbContext` composes the service model fragments and implements `IBatchDbContext` for batching. |

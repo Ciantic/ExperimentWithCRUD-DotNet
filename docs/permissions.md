@@ -60,6 +60,7 @@ public static class InvoicePermissions
 {
     public const string Patch = "invoice:patch";
     public const string Insert = "invoice:insert";
+    public const string Query = "invoice:query";
 }
 
 [Authorize(Policy = InvoicePermissions.Patch)]
@@ -136,6 +137,10 @@ The filter runs after model binding, so it can read the bound body.
 
 `[ApiController]` validation runs before action filters, so a malformed body
 returns `400` without a permission check.
+
+The body rules above apply to PATCH and INSERT endpoints. Query endpoints have no
+body; they read the tenant from the top-level `tenantId` filter instead (see
+[querying.md](querying.md#authorization)).
 
 The filter only inspects collections and complex class arguments; parameters
 such as `CancellationToken` are skipped.

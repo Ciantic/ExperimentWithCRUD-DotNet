@@ -43,7 +43,7 @@ public sealed record Invoice
 
 | Attribute | Target | Purpose |
 | --- | --- | --- |
-| `[DbQueryable]` | class / struct | Generates `{Entity}Query`, `{Entity}Filter`, `{Entity}Projection`, `{Entity}Include`, `{Entity}ReferenceInclude`, and `{Entity}QueryExtensions`. |
+| `[DbQueryable]` | class / struct | Generates `{Entity}Query`, `{Entity}Filter`, `{Entity}Field`, `{Entity}OrderBy`, `{Entity}OrderField`, `{Entity}Projection`, `{Entity}ReferenceInclude`, `{Entity}Include` (when the entity has `[DbInclude]` properties), and `{Entity}QueryExtensions`. |
 | `[DbQueryOps(params Op[])]` | property | Declares the filter operators allowed on that column. Columns without it cannot be filtered. |
 | `[DbOrder]` | property | Allows the column in `orderBy`. |
 | `[DbInclude]` | navigation | Opts a navigation property into `include`. The target type must also be `[DbQueryable]`. |
@@ -59,6 +59,14 @@ parameter:
 - If `q` is omitted or empty, it decodes as `{}`.
 
 All field and operator names in JSON use **`camelCase`**.
+
+```bash
+curl --get http://localhost:5000/api/invoices \
+  -H 'X-User: alice@acme.test' \
+  --data-urlencode 'q={"filters":{"tenantId":"01950000-0000-7000-8000-000000000001"},"limit":10}'
+```
+
+The equivalent raw JSON payload (before URL encoding):
 
 ```json
 {
@@ -139,7 +147,7 @@ binding and return `400 Bad Request`.
 
 ### `limit` and `offset`
 
-- `limit` must be `>= 1` and `<= MaxLimit` (default `DefaultLimit = 50`, `MaxLimit = 200`, defined in `Common.Query.QueryDefaults` and overridable per `[QueryableEndpoint]`).
+- `limit` must be `>= 1` and `<= MaxLimit` (default `DefaultLimit = 50`, `MaxLimit = 200`, defined in `Common.Query.QueryDefaults` and overridable per `[QueryableEndpoint]`). The generated query contract rejects `limit < 1`; the controller rejects `limit > MaxLimit` with `400 Bad Request`.
 - `offset` must be `>= 0` (defaults to `0`).
 - Nested collection includes enforce the same `MaxLimit` and default to `DefaultLimit`.
 
