@@ -13,6 +13,7 @@ namespace InvoiceService.Models;
 [Index(nameof(TenantId), nameof(Id), IsUnique = true)]
 [DbPatchable]
 [DbInsertable]
+[DbQueryable]
 public sealed record Customer
 {
     [Key]

@@ -85,6 +85,7 @@ public sealed record Invoice
 
     public Tenant? Tenant { get; init; }
 
+    [DbInclude]
     public Customer? Customer { get; init; }
 
     public Seller? Seller { get; init; }
