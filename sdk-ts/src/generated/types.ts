@@ -85,16 +85,20 @@ export const TenantIdSchema = z.uuid().brand<"TenantId">();
 export type InvoiceRowFilter = {
   and?: InvoiceRowFilter[];
   or?: InvoiceRowFilter[];
-  id?: { eq?: InvoiceRowId; any?: InvoiceRowId[] };
-  invoiceId?: { eq?: InvoiceId; any?: InvoiceId[] };
-  tenantId?: { eq?: TenantId };
+  id?: InvoiceRowId;
+  id__any?: InvoiceRowId[];
+  invoiceId?: InvoiceId;
+  invoiceId__any?: InvoiceId[];
+  tenantId?: TenantId;
 };
 export const InvoiceRowFilterSchema: z.ZodType<InvoiceRowFilter, unknown> = z.object({
   and: z.exactOptional(z.lazy(() => z.array(InvoiceRowFilterSchema))),
   or: z.exactOptional(z.lazy(() => z.array(InvoiceRowFilterSchema))),
-  id: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceRowIdSchema), any: z.exactOptional(z.array(InvoiceRowIdSchema)) })),
-  invoiceId: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceIdSchema), any: z.exactOptional(z.array(InvoiceIdSchema)) })),
-  tenantId: z.exactOptional(z.object({ eq: z.exactOptional(TenantIdSchema) })),
+  id: z.exactOptional(InvoiceRowIdSchema),
+  id__any: z.exactOptional(z.array(InvoiceRowIdSchema)),
+  invoiceId: z.exactOptional(InvoiceIdSchema),
+  invoiceId__any: z.exactOptional(z.array(InvoiceIdSchema)),
+  tenantId: z.exactOptional(TenantIdSchema),
 });
 
 export type InvoiceRowOrderBy = "id" | "id asc" | "id desc" | "tenantId" | "tenantId asc" | "tenantId desc" | "invoiceId" | "invoiceId asc" | "invoiceId desc" | "description" | "description asc" | "description desc" | "quantity" | "quantity asc" | "quantity desc" | "unit" | "unit asc" | "unit desc" | "unitPrice" | "unitPrice asc" | "unitPrice desc" | "taxRate" | "taxRate asc" | "taxRate desc" | "netAmount" | "netAmount asc" | "netAmount desc" | "taxAmount" | "taxAmount asc" | "taxAmount desc" | "totalAmount" | "totalAmount asc" | "totalAmount desc" | "createdAt" | "createdAt asc" | "createdAt desc" | "updatedAt" | "updatedAt asc" | "updatedAt desc" | "version" | "version asc" | "version desc";
@@ -137,36 +141,84 @@ export const MoneySchema = z.string().regex(/^-?\d+(?:\.\d{1,2})?$/).brand<"Mone
 export type InvoiceFilter = {
   and?: InvoiceFilter[];
   or?: InvoiceFilter[];
-  createdAt?: { gt?: Date; gte?: Date; lt?: Date; lte?: Date };
-  customerId?: { eq?: CustomerId; neq?: CustomerId; any?: CustomerId[]; isNull?: boolean };
-  deletedAt?: { isNull?: boolean };
-  dueDate?: { eq?: string; gt?: string; gte?: string; lt?: string; lte?: string; isNull?: boolean };
-  id?: { eq?: InvoiceId; any?: InvoiceId[] };
-  issueDate?: { eq?: string; gt?: string; gte?: string; lt?: string; lte?: string; isNull?: boolean };
-  number?: { eq?: string; any?: string[]; startsWith?: string; iLike?: string; isNull?: boolean };
-  rowId?: { eq?: InvoiceRowId; any?: InvoiceRowId[] };
-  rowInvoiceId?: { eq?: InvoiceId; any?: InvoiceId[] };
-  rowTenantId?: { eq?: TenantId };
-  sellerId?: { eq?: SellerId; any?: SellerId[] };
-  tenantId?: { eq?: TenantId };
-  totalAmount?: { eq?: Money; gt?: Money; gte?: Money; lt?: Money; lte?: Money };
+  createdAt__gt?: Date;
+  createdAt__gte?: Date;
+  createdAt__lt?: Date;
+  createdAt__lte?: Date;
+  customerId?: CustomerId | null;
+  customerId__neq?: CustomerId;
+  customerId__any?: CustomerId[];
+  customerId__isNull?: boolean;
+  deletedAt?: null;
+  deletedAt__isNull?: boolean;
+  dueDate?: string | null;
+  dueDate__gt?: string;
+  dueDate__gte?: string;
+  dueDate__lt?: string;
+  dueDate__lte?: string;
+  dueDate__isNull?: boolean;
+  id?: InvoiceId;
+  id__any?: InvoiceId[];
+  issueDate?: string | null;
+  issueDate__gt?: string;
+  issueDate__gte?: string;
+  issueDate__lt?: string;
+  issueDate__lte?: string;
+  issueDate__isNull?: boolean;
+  number?: string | null;
+  number__any?: string[];
+  number__startsWith?: string;
+  number__iLike?: string;
+  number__isNull?: boolean;
+  sellerId?: SellerId;
+  sellerId__any?: SellerId[];
+  tenantId?: TenantId;
+  totalAmount?: Money;
+  totalAmount__gt?: Money;
+  totalAmount__gte?: Money;
+  totalAmount__lt?: Money;
+  totalAmount__lte?: Money;
 };
 export const InvoiceFilterSchema: z.ZodType<InvoiceFilter, unknown> = z.object({
   and: z.exactOptional(z.lazy(() => z.array(InvoiceFilterSchema))),
   or: z.exactOptional(z.lazy(() => z.array(InvoiceFilterSchema))),
-  createdAt: z.exactOptional(z.object({ gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))), lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))) })),
-  customerId: z.exactOptional(z.object({ eq: z.exactOptional(CustomerIdSchema), neq: z.exactOptional(CustomerIdSchema), any: z.exactOptional(z.array(CustomerIdSchema)), isNull: z.exactOptional(z.boolean()) })),
-  deletedAt: z.exactOptional(z.object({ isNull: z.exactOptional(z.boolean()) })),
-  dueDate: z.exactOptional(z.object({ eq: z.exactOptional(z.iso.date()), gt: z.exactOptional(z.iso.date()), gte: z.exactOptional(z.iso.date()), lt: z.exactOptional(z.iso.date()), lte: z.exactOptional(z.iso.date()), isNull: z.exactOptional(z.boolean()) })),
-  id: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceIdSchema), any: z.exactOptional(z.array(InvoiceIdSchema)) })),
-  issueDate: z.exactOptional(z.object({ eq: z.exactOptional(z.iso.date()), gt: z.exactOptional(z.iso.date()), gte: z.exactOptional(z.iso.date()), lt: z.exactOptional(z.iso.date()), lte: z.exactOptional(z.iso.date()), isNull: z.exactOptional(z.boolean()) })),
-  number: z.exactOptional(z.object({ eq: z.exactOptional(z.string()), any: z.exactOptional(z.array(z.string())), startsWith: z.exactOptional(z.string()), iLike: z.exactOptional(z.string()), isNull: z.exactOptional(z.boolean()) })),
-  rowId: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceRowIdSchema), any: z.exactOptional(z.array(InvoiceRowIdSchema)) })),
-  rowInvoiceId: z.exactOptional(z.object({ eq: z.exactOptional(InvoiceIdSchema), any: z.exactOptional(z.array(InvoiceIdSchema)) })),
-  rowTenantId: z.exactOptional(z.object({ eq: z.exactOptional(TenantIdSchema) })),
-  sellerId: z.exactOptional(z.object({ eq: z.exactOptional(SellerIdSchema), any: z.exactOptional(z.array(SellerIdSchema)) })),
-  tenantId: z.exactOptional(z.object({ eq: z.exactOptional(TenantIdSchema) })),
-  totalAmount: z.exactOptional(z.object({ eq: z.exactOptional(MoneySchema), gt: z.exactOptional(MoneySchema), gte: z.exactOptional(MoneySchema), lt: z.exactOptional(MoneySchema), lte: z.exactOptional(MoneySchema) })),
+  createdAt__gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  createdAt__gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  createdAt__lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  createdAt__lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  customerId: z.exactOptional(CustomerIdSchema.nullable()),
+  customerId__neq: z.exactOptional(CustomerIdSchema),
+  customerId__any: z.exactOptional(z.array(CustomerIdSchema)),
+  customerId__isNull: z.exactOptional(z.boolean()),
+  deletedAt: z.exactOptional(z.null()),
+  deletedAt__isNull: z.exactOptional(z.boolean()),
+  dueDate: z.exactOptional(z.iso.date().nullable()),
+  dueDate__gt: z.exactOptional(z.iso.date()),
+  dueDate__gte: z.exactOptional(z.iso.date()),
+  dueDate__lt: z.exactOptional(z.iso.date()),
+  dueDate__lte: z.exactOptional(z.iso.date()),
+  dueDate__isNull: z.exactOptional(z.boolean()),
+  id: z.exactOptional(InvoiceIdSchema),
+  id__any: z.exactOptional(z.array(InvoiceIdSchema)),
+  issueDate: z.exactOptional(z.iso.date().nullable()),
+  issueDate__gt: z.exactOptional(z.iso.date()),
+  issueDate__gte: z.exactOptional(z.iso.date()),
+  issueDate__lt: z.exactOptional(z.iso.date()),
+  issueDate__lte: z.exactOptional(z.iso.date()),
+  issueDate__isNull: z.exactOptional(z.boolean()),
+  number: z.exactOptional(z.string().nullable()),
+  number__any: z.exactOptional(z.array(z.string())),
+  number__startsWith: z.exactOptional(z.string()),
+  number__iLike: z.exactOptional(z.string()),
+  number__isNull: z.exactOptional(z.boolean()),
+  sellerId: z.exactOptional(SellerIdSchema),
+  sellerId__any: z.exactOptional(z.array(SellerIdSchema)),
+  tenantId: z.exactOptional(TenantIdSchema),
+  totalAmount: z.exactOptional(MoneySchema),
+  totalAmount__gt: z.exactOptional(MoneySchema),
+  totalAmount__gte: z.exactOptional(MoneySchema),
+  totalAmount__lt: z.exactOptional(MoneySchema),
+  totalAmount__lte: z.exactOptional(MoneySchema),
 });
 
 export type InvoiceOrderBy = "id" | "id asc" | "id desc" | "tenantId" | "tenantId asc" | "tenantId desc" | "number" | "number asc" | "number desc" | "customerId" | "customerId asc" | "customerId desc" | "sellerId" | "sellerId asc" | "sellerId desc" | "language" | "language asc" | "language desc" | "issueDate" | "issueDate asc" | "issueDate desc" | "dueDate" | "dueDate asc" | "dueDate desc" | "netAmount" | "netAmount asc" | "netAmount desc" | "taxAmount" | "taxAmount asc" | "taxAmount desc" | "totalAmount" | "totalAmount asc" | "totalAmount desc" | "notes" | "notes asc" | "notes desc" | "createdAt" | "createdAt asc" | "createdAt desc" | "updatedAt" | "updatedAt asc" | "updatedAt desc" | "deletedAt" | "deletedAt asc" | "deletedAt desc" | "version" | "version asc" | "version desc";

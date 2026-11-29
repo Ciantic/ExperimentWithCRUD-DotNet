@@ -30,7 +30,14 @@ type RowOf<TOp> = TOp extends HttpOperation<readonly (infer R)[], any> ? R : nev
 // 2. Empty object / filters-only -> all fields required, no unrequested includes
 {
   const opEmpty = invoiceQuery({});
-  const opFilters = invoiceQuery({ filters: { number: { eq: "INV-1" } } });
+  const opFilters = invoiceQuery({
+    filters: {
+      number: "INV-1",
+      deletedAt: null,
+      number__startsWith: "INV-",
+      or: [{ number__isNull: true }, { number: "INV-2" }],
+    },
+  });
   const assertRow = (row: RowOf<typeof opEmpty> & RowOf<typeof opFilters>) => {
     const _id: InvoiceId = row.id;
     const _number: string | null = row.number;
@@ -168,6 +175,24 @@ type RowOf<TOp> = TOp extends HttpOperation<readonly (infer R)[], any> ? R : nev
           // @ts-expect-error typo: filter instead of filters
           filter: {},
         },
+      },
+    });
+    invoiceQuery({
+      filters: {
+        // @ts-expect-error nested operator object is not valid on flat filter
+        number: { eq: "INV-1" },
+      },
+    });
+    invoiceQuery({
+      filters: {
+        // @ts-expect-error __eq is omitted in favor of bare field
+        number__eq: "INV-1",
+      },
+    });
+    invoiceQuery({
+      filters: {
+        // @ts-expect-error InvoiceRow fields must not leak onto InvoiceFilter
+        rowId: "00000000-0000-0000-0000-000000000000",
       },
     });
   };

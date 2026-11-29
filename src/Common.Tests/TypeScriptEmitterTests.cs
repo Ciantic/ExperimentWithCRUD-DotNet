@@ -267,6 +267,43 @@ public sealed class TypeScriptEmitterTests
         Assert.Contains("BigIntContract", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EmitsFlatQueryFiltersWithShorthandsBetweenTupleAndNoPrefixCollisions()
+    {
+        var emitter = new TypeScriptEmitter();
+        var output = emitter.Emit([typeof(OrderFilter)]);
+
+        Assert.Contains("and?: OrderFilter[];", output, StringComparison.Ordinal);
+        Assert.Contains("or?: OrderFilter[];", output, StringComparison.Ordinal);
+
+        // Eq + Any -> bare shorthand (no __eq) + explicit non-eq ops
+        Assert.Contains("  id?: SampleId;", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("  id__eq", output, StringComparison.Ordinal);
+        Assert.Contains("  id__any?: SampleId[];", output, StringComparison.Ordinal);
+        Assert.Contains("  id: z.exactOptional(SampleIdSchema),", output, StringComparison.Ordinal);
+        Assert.Contains("  id__any: z.exactOptional(z.array(SampleIdSchema)),", output, StringComparison.Ordinal);
+
+        // Eq + IsNull -> nullable bare shorthand (no __eq) + explicit __isNull
+        Assert.Contains("  number?: string | null;", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("  number__eq", output, StringComparison.Ordinal);
+        Assert.Contains("  number__isNull?: boolean;", output, StringComparison.Ordinal);
+        Assert.Contains("  number: z.exactOptional(z.string().nullable()),", output, StringComparison.Ordinal);
+
+        // IsNull only -> bare null shorthand + explicit __isNull
+        Assert.Contains("  deletedAt?: null;", output, StringComparison.Ordinal);
+        Assert.Contains("  deletedAt__isNull?: boolean;", output, StringComparison.Ordinal);
+        Assert.Contains("  deletedAt: z.exactOptional(z.null()),", output, StringComparison.Ordinal);
+
+        // Between + Gt (no Eq/IsNull) -> no bare key, tuple for between
+        Assert.DoesNotContain("  amount?:", output, StringComparison.Ordinal);
+        Assert.Contains("  amount__gt?: number;", output, StringComparison.Ordinal);
+        Assert.Contains("  amount__between?: [number, number];", output, StringComparison.Ordinal);
+        Assert.Contains("  amount__between: z.exactOptional(z.tuple([z.number(), z.number()])),", output, StringComparison.Ordinal);
+
+        // Sibling entity with shared prefix (OrderRow*) must not leak into OrderFilter
+        Assert.DoesNotContain("rowId", output, StringComparison.Ordinal);
+    }
+
     public readonly record struct BigCounter(long Value) : ITypeScriptType
     {
         public static TypeScriptTypeDefinition TypeScriptDefinition { get; } = new()
@@ -377,6 +414,38 @@ public sealed class TypeScriptEmitterTests
     public sealed record GadgetProjection
     {
         public Guid Id { get; init; }
+    }
+
+    public union OrderIdOp(Eq<SampleId>, Any<SampleId>);
+    public sealed record OrderIdFilter(OrderIdOp Op);
+
+    public union OrderNumberOp(Eq<string>, IsNull);
+    public sealed record OrderNumberFilter(OrderNumberOp Op);
+
+    public sealed record OrderDeletedAtFilter(IsNull Op);
+
+    public union OrderAmountOp(Gt<decimal>, Between<decimal>);
+    public sealed record OrderAmountFilter(OrderAmountOp Op);
+
+    // Sibling entity filter sharing the "Order" prefix to guard against prefix collisions.
+    public sealed record OrderRowIdFilter(Eq<SampleId> Op);
+
+    [JsonConverter(typeof(OrderFilterJsonConverter))]
+    public union OrderFilter(
+        And<OrderFilter>,
+        Or<OrderFilter>,
+        OrderIdFilter,
+        OrderNumberFilter,
+        OrderDeletedAtFilter,
+        OrderAmountFilter);
+
+    public sealed class OrderFilterJsonConverter : JsonConverter<OrderFilter>
+    {
+        public override OrderFilter Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+            throw new NotSupportedException();
+
+        public override void Write(System.Text.Json.Utf8JsonWriter writer, OrderFilter value, System.Text.Json.JsonSerializerOptions options) =>
+            throw new NotSupportedException();
     }
 
     private static TestApiDescriptionProvider CreateApiDescriptions(

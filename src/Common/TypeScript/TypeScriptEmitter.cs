@@ -702,18 +702,49 @@ public sealed class TypeScriptEmitter
                 continue;
             }
 
-            var opTsParts = new List<string>();
-            var opZodParts = new List<string>();
+            string? eqTs = null;
+            string? eqZod = null;
+            var hasIsNull = false;
+            var fieldOpTsLines = new List<string>();
+            var fieldOpZodLines = new List<string>();
 
             foreach (var opType in GetOpCaseTypes(opProp.PropertyType))
             {
                 var (opKey, opTs, opZod) = FormatQueryOp(opType);
-                opTsParts.Add($"{opKey}?: {opTs}");
-                opZodParts.Add($"{opKey}: z.exactOptional({opZod})");
+                if (opKey == "eq")
+                {
+                    eqTs = opTs;
+                    eqZod = opZod;
+                    continue;
+                }
+
+                if (opKey == "isNull")
+                {
+                    hasIsNull = true;
+                }
+
+                fieldOpTsLines.Add($"  {jsonFieldName}__{opKey}?: {opTs};");
+                fieldOpZodLines.Add($"  {jsonFieldName}__{opKey}: z.exactOptional({opZod}),");
             }
 
-            tsLines.Add($"  {jsonFieldName}?: {{ {string.Join("; ", opTsParts)} }};");
-            zodLines.Add($"  {jsonFieldName}: z.exactOptional(z.object({{ {string.Join(", ", opZodParts)} }})),");
+            if (eqTs is not null && hasIsNull)
+            {
+                tsLines.Add($"  {jsonFieldName}?: {eqTs} | null;");
+                zodLines.Add($"  {jsonFieldName}: z.exactOptional({eqZod}.nullable()),");
+            }
+            else if (eqTs is not null)
+            {
+                tsLines.Add($"  {jsonFieldName}?: {eqTs};");
+                zodLines.Add($"  {jsonFieldName}: z.exactOptional({eqZod}),");
+            }
+            else if (hasIsNull)
+            {
+                tsLines.Add($"  {jsonFieldName}?: null;");
+                zodLines.Add($"  {jsonFieldName}: z.exactOptional(z.null()),");
+            }
+
+            tsLines.AddRange(fieldOpTsLines);
+            zodLines.AddRange(fieldOpZodLines);
         }
 
         sb.Append("export type ").Append(name).AppendLine(" = {");
@@ -776,7 +807,7 @@ public sealed class TypeScriptEmitter
         {
             var boundTs = ToTsType(arg!, false);
             var boundZod = ToZodSchema(arg!, false, false);
-            return ("between", $"{{ min: {boundTs}; max: {boundTs} }}", $"z.object({{ min: {boundZod}, max: {boundZod} }})");
+            return ("between", $"[{boundTs}, {boundTs}]", $"z.tuple([{boundZod}, {boundZod}])");
         }
         if (def == typeof(Contains<>))
         {
@@ -1386,18 +1417,14 @@ public sealed class TypeScriptEmitter
 
     private static IEnumerable<Type> GetFilterFieldTypes(Type filterType)
     {
-        // A generated {Entity}Filter union exposes a `Value` property (or TryGet... / nested types)
-        // or sits alongside `{Entity}{Field}Filter` types in the same assembly & namespace.
-        var entityName = filterType.Name[..^"Filter".Length];
-        var prefix = entityName;
-        const string suffix = "Filter";
-
-        return filterType.Assembly.GetTypes()
-            .Where(t => t.Namespace == filterType.Namespace
-                && t != filterType
-                && t.Name.StartsWith(prefix, StringComparison.Ordinal)
-                && t.Name.EndsWith(suffix, StringComparison.Ordinal)
-                && t.GetProperty("Op") is not null)
+        // A generated {Entity}Filter union exposes single-parameter constructors for
+        // And<T>, Or<T>, and each `{Entity}{Field}Filter` case. Inspecting those
+        // constructors avoids prefix collisions with sibling entities (e.g. Invoice vs InvoiceRow).
+        return filterType.GetConstructors()
+            .Select(c => c.GetParameters())
+            .Where(p => p.Length == 1 && p[0].ParameterType.GetProperty("Op") is not null)
+            .Select(p => p[0].ParameterType)
+            .Distinct()
             .OrderBy(t => t.Name, StringComparer.Ordinal);
     }
 
