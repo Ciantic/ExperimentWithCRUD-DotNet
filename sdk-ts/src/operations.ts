@@ -117,3 +117,25 @@ export type SelectedFields<
         ? Partial<TFields>
         : { [P in K]: TFields[P] }
     : TFields;
+
+/**
+ * Rebuilds the query literal shape from the `select`/`include` type arguments of a
+ * query operation, so `{Entity}Selected` can still narrow the response.
+ *
+ * Query operations accept `Query & { select?: TSelect; include?: TInclude }` rather
+ * than a single inferred `TQuery`. Excess property checking is skipped for object
+ * literals checked against a type-parameter constraint, so keeping the rest of the
+ * parameter concrete is what makes a mistyped member (for example `filter` instead of
+ * `filters`) a compile error.
+ */
+export type QueryShape<TSelect, TInclude = undefined> =
+  ([TSelect] extends [undefined]
+    ? { readonly select?: never }
+    : [undefined] extends [TSelect]
+      ? { readonly select?: TSelect & ({} | null) }
+      : { readonly select: TSelect & ({} | null) }) &
+  ([TInclude] extends [undefined]
+    ? { readonly include?: never }
+    : [undefined] extends [TInclude]
+      ? { readonly include?: TInclude & ({} | null) }
+      : { readonly include: TInclude & ({} | null) });

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Common.Query;
 using Common.Serialization;
 using Common.TypeScript;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -129,6 +130,83 @@ public sealed class TypeScriptEmitterTests
         Assert.Contains("[key: string]: unknown;", output, StringComparison.Ordinal);
         Assert.Contains(
             "}).catchall(z.unknown());",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProjectionQueryOperationsInferOnlySelectAndInclude()
+    {
+        var api = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor(),
+            HttpMethod = "GET",
+            RelativePath = "api/widgets",
+        };
+        api.ParameterDescriptions.Add(new ApiParameterDescription
+        {
+            Name = "query",
+            Source = BindingSource.Body,
+            Type = typeof(WidgetQuery),
+            BindingInfo = new BindingInfo { BinderType = typeof(QueryPayloadModelBinder<WidgetQuery>) },
+        });
+        api.SupportedResponseTypes.Add(new ApiResponseType
+        {
+            StatusCode = 200,
+            Type = typeof(List<WidgetProjection>),
+        });
+
+        var output = new TypeScriptEmitter().EmitOperations(CreateApiDescriptions(api));
+
+        // The concrete query type stays in the parameter so excess property checks apply;
+        // only select/include are inferred, because only they narrow the response.
+        Assert.Contains(
+            "export function operation"
+            + "<const TSelect extends WidgetQuery[\"select\"] = undefined, "
+            + "const TInclude extends WidgetQuery[\"include\"] = undefined>"
+            + "(query?: WidgetQuery & { select?: TSelect; include?: TInclude }, options?: { readonly id?: string })"
+            + ": HttpOperation<WidgetSelected<QueryShape<TSelect, TInclude>>[], never> {",
+            output,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "import { encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProjectionQueryWithoutIncludeInfersOnlySelect()
+    {
+        var api = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor(),
+            HttpMethod = "GET",
+            RelativePath = "api/gadgets",
+        };
+        api.ParameterDescriptions.Add(new ApiParameterDescription
+        {
+            Name = "query",
+            Source = BindingSource.Body,
+            Type = typeof(GadgetQuery),
+            BindingInfo = new BindingInfo { BinderType = typeof(QueryPayloadModelBinder<GadgetQuery>) },
+        });
+        api.SupportedResponseTypes.Add(new ApiResponseType
+        {
+            StatusCode = 200,
+            Type = typeof(List<GadgetProjection>),
+        });
+
+        var output = new TypeScriptEmitter().EmitOperations(CreateApiDescriptions(api));
+
+        Assert.Contains(
+            "export function operation"
+            + "<const TSelect extends GadgetQuery[\"select\"] = undefined>"
+            + "(query?: GadgetQuery & { select?: TSelect }, options?: { readonly id?: string })"
+            + ": HttpOperation<GadgetSelected<QueryShape<TSelect>>[], never> {",
+            output,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "import { encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
             output,
             StringComparison.Ordinal);
     }
@@ -266,6 +344,39 @@ public sealed class TypeScriptEmitterTests
 
         [JsonIgnore]
         public string Ignored { get; init; } = "ignored";
+    }
+
+    public sealed record WidgetQuery
+    {
+        public IReadOnlyList<string>? Select { get; init; }
+
+        public WidgetInclude? Include { get; init; }
+
+        public string? Filters { get; init; }
+    }
+
+    public sealed record WidgetInclude
+    {
+        public WidgetQuery? Rows { get; init; }
+    }
+
+    public sealed record WidgetProjection
+    {
+        public Guid Id { get; init; }
+
+        public string? Name { get; init; }
+    }
+
+    public sealed record GadgetQuery
+    {
+        public IReadOnlyList<string>? Select { get; init; }
+
+        public string? Filters { get; init; }
+    }
+
+    public sealed record GadgetProjection
+    {
+        public Guid Id { get; init; }
     }
 
     private static TestApiDescriptionProvider CreateApiDescriptions(

@@ -147,6 +147,7 @@ public sealed class TypeScriptEmitter
         var builtinErrorsUsed = new HashSet<string>(StringComparer.Ordinal);
         var typeImports = new HashSet<string>(StringComparer.Ordinal) { "ProblemDetails" };
         var schemaImports = new HashSet<string>(StringComparer.Ordinal);
+        var usesQueryShape = false;
 
         var sb = new StringBuilder();
 
@@ -193,6 +194,25 @@ public sealed class TypeScriptEmitter
                 ? TryGetQueryProjectionEntityName(queryParam.Type, successResponse!.Type!)
                 : null;
 
+            // Only `select`/`include` influence `{Entity}Selected`, so those are the only
+            // members inferred generically. Everything else stays behind the concrete query
+            // type: excess property checking is skipped against a type-parameter constraint,
+            // and keeping the parameter concrete is what makes a mistyped member an error.
+            var queryTypeInfo = queryProjectionEntity is not null
+                ? _jsonOptions.GetTypeInfo(queryParam!.Type)
+                : null;
+            var hasSelectMember = HasJsonMember(queryTypeInfo, "select");
+            var hasIncludeMember = hasSelectMember && HasJsonMember(queryTypeInfo, "include");
+            var selectionShape = queryProjectionEntity is null
+                ? null
+                : hasSelectMember
+                    ? (hasIncludeMember ? "QueryShape<TSelect, TInclude>" : "QueryShape<TSelect>")
+                    : "TQuery";
+            if (hasSelectMember)
+            {
+                usesQueryShape = true;
+            }
+
             string resTsType;
             string resZodSchema;
             if (queryProjectionEntity is not null)
@@ -200,7 +220,7 @@ public sealed class TypeScriptEmitter
                 var selectedName = $"{queryProjectionEntity}Selected";
                 typeImports.Add(selectedName);
                 CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
-                resTsType = $"{selectedName}<TQuery>[]";
+                resTsType = $"{selectedName}<{selectionShape}>[]";
                 resZodSchema = $"{ToZodSchema(successResponse!.Type!, false, false)} as unknown as z.ZodType<{resTsType}, unknown>";
             }
             else
@@ -263,7 +283,23 @@ public sealed class TypeScriptEmitter
             {
                 var queryTsType = ToTsType(queryParam.Type, false);
                 CollectTypeOnlyImports(queryParam.Type, typeImports);
-                if (queryProjectionEntity is not null)
+                if (hasSelectMember)
+                {
+                    var generics = new List<string>
+                    {
+                        $"const TSelect extends {queryTsType}[\"select\"] = undefined",
+                    };
+                    var literalMembers = "select?: TSelect";
+                    if (hasIncludeMember)
+                    {
+                        generics.Add($"const TInclude extends {queryTsType}[\"include\"] = undefined");
+                        literalMembers += "; include?: TInclude";
+                    }
+
+                    fnGenerics = $"<{string.Join(", ", generics)}>";
+                    fnParams.Add($"query?: {queryTsType} & {{ {literalMembers} }}");
+                }
+                else if (queryProjectionEntity is not null)
                 {
                     fnGenerics = $"<const TQuery extends {queryTsType} | undefined = undefined>";
                     fnParams.Add("query?: TQuery");
@@ -322,7 +358,9 @@ public sealed class TypeScriptEmitter
             header.Append("import { ").Append(string.Join(", ", errorImports)).AppendLine(" } from \"../errors.ts\";");
         }
 
-        header.AppendLine("import { encodeQueryString, type HttpOperation } from \"../operations.ts\";");
+        header.Append("import { encodeQueryString, type HttpOperation")
+            .Append(usesQueryShape ? ", type QueryShape" : "")
+            .AppendLine(" } from \"../operations.ts\";");
 
         var allTypeImports = typeImports
             .Select(t => $"type {t}")
@@ -1035,6 +1073,9 @@ public sealed class TypeScriptEmitter
         fieldEnumType = null!;
         return false;
     }
+
+    private static bool HasJsonMember(System.Text.Json.Serialization.Metadata.JsonTypeInfo? typeInfo, string name) =>
+        typeInfo?.Properties.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal)) == true;
 
     private static string? TryGetQueryProjectionEntityName(Type queryType, Type responseType)
     {
