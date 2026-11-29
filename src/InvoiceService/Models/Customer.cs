@@ -2,6 +2,8 @@ using Common.Attributes;
 using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using UserService.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -60,4 +62,30 @@ public readonly record struct CustomerId(Guid Value) : IGuidId<CustomerId>
     public static CustomerId From(Guid value) => new(value);
 
     public override string ToString() => Value.ToString();
+}
+
+internal sealed class CustomerIdConverter : ValueConverter<CustomerId, Guid>
+{
+    public CustomerIdConverter() : base(value => value.Value, value => new CustomerId(value))
+    {
+    }
+}
+
+internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
+{
+    public void Configure(EntityTypeBuilder<Customer> builder)
+    {
+        builder.ToTable("Customers");
+
+        builder.Property(x => x.Id).HasDefaultValueSql("uuidv7()");
+        builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
+        builder.Property(x => x.Version).HasDefaultValue(0L);
+
+        // customer_tenant_id_fkey
+        builder.HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(x => x.TenantId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
 }

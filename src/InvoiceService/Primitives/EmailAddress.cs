@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Common.TypeScript;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace InvoiceService.Primitives;
 
@@ -50,4 +51,11 @@ public sealed class EmailAddressJsonConverter : JsonConverter<EmailAddress>
         EmailAddress value,
         JsonSerializerOptions options) =>
         writer.WriteStringValue(value.Value);
+}
+
+internal sealed class EmailAddressConverter : ValueConverter<EmailAddress, string>
+{
+    public EmailAddressConverter() : base(value => value.Value, value => new EmailAddress(value))
+    {
+    }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Common.TypeScript;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace InvoiceService.Primitives;
 
@@ -46,4 +47,11 @@ public sealed class MoneyJsonConverter : JsonConverter<Money>
 
     public override void Write(Utf8JsonWriter writer, Money value, JsonSerializerOptions options) =>
         writer.WriteStringValue(value.ToString());
+}
+
+internal sealed class MoneyConverter : ValueConverter<Money, decimal>
+{
+    public MoneyConverter() : base(value => value.Amount, value => new Money(value))
+    {
+    }
 }

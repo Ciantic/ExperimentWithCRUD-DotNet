@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Common.TypeScript;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace InvoiceService.Primitives;
 
@@ -48,4 +49,11 @@ public sealed class TaxRateJsonConverter : JsonConverter<TaxRate>
 
     public override void Write(Utf8JsonWriter writer, TaxRate value, JsonSerializerOptions options) =>
         writer.WriteStringValue($"{value.Percent.ToString("0.##", CultureInfo.InvariantCulture)} %");
+}
+
+internal sealed class TaxRateConverter : ValueConverter<TaxRate, decimal>
+{
+    public TaxRateConverter() : base(value => value.Value, value => new TaxRate(value))
+    {
+    }
 }

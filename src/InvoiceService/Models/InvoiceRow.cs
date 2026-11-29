@@ -2,6 +2,8 @@ using Common.Attributes;
 using Common.Serialization;
 using InvoiceService.Primitives;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using UserService.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -72,4 +74,25 @@ public readonly record struct InvoiceRowId(Guid Value) : IGuidId<InvoiceRowId>
     public static InvoiceRowId From(Guid value) => new(value);
 
     public override string ToString() => Value.ToString();
+}
+
+internal sealed class InvoiceRowIdConverter : ValueConverter<InvoiceRowId, Guid>
+{
+    public InvoiceRowIdConverter() : base(value => value.Value, value => new InvoiceRowId(value))
+    {
+    }
+}
+
+internal sealed class InvoiceRowConfiguration : IEntityTypeConfiguration<InvoiceRow>
+{
+    public void Configure(EntityTypeBuilder<InvoiceRow> builder)
+    {
+        builder.ToTable("InvoiceRows");
+
+        builder.Property(x => x.Id).HasDefaultValueSql("uuidv7()");
+
+        builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        builder.Property(x => x.UpdatedAt).HasDefaultValueSql("now()");
+        builder.Property(x => x.Version).HasDefaultValue(0L);
+    }
 }
