@@ -19,6 +19,10 @@ internal sealed class TestInvoiceDbContext(DbContextOptions<TestInvoiceDbContext
 
     public DbSet<InvoiceRow> InvoiceRows => Set<InvoiceRow>();
 
+    public DbSet<InvoiceSent> InvoiceSents => Set<InvoiceSent>();
+
+    public DbSet<InvoiceRowSent> InvoiceRowSents => Set<InvoiceRowSent>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         => IInvoiceDbContext.ConfigureConventions(configurationBuilder);
 

@@ -71,6 +71,7 @@ public static class MockDataFactory
         {
             CreatePermissionClaim(alice.Id, Permissions.Patch<Invoice>()),
             CreatePermissionClaim(alice.Id, Permissions.Insert<Invoice>()),
+            CreatePermissionClaim(alice.Id, Permissions.Insert<InvoiceRow>()),
             CreatePermissionClaim(alice.Id, Permissions.Query<Invoice>()),
             CreatePermissionClaim(alice.Id, Permissions.Query<InvoiceRow>()),
             CreatePermissionClaim(alice.Id, Permissions.Query<Customer>()),

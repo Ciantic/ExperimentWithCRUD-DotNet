@@ -21,6 +21,8 @@ public sealed class InvoiceModelTests
         Assert.Contains(typeof(Seller), entities);
         Assert.Contains(typeof(Invoice), entities);
         Assert.Contains(typeof(InvoiceRow), entities);
+        Assert.Contains(typeof(InvoiceSent), entities);
+        Assert.Contains(typeof(InvoiceRowSent), entities);
     }
 
     [Fact]
@@ -31,7 +33,15 @@ public sealed class InvoiceModelTests
         var entityTypes = ContractEntityTypes(db);
 
         Assert.Equal(
-            [typeof(Tenant), typeof(Customer), typeof(Seller), typeof(Invoice), typeof(InvoiceRow)],
+            [
+                typeof(Tenant),
+                typeof(Customer),
+                typeof(Seller),
+                typeof(Invoice),
+                typeof(InvoiceRow),
+                typeof(InvoiceSent),
+                typeof(InvoiceRowSent),
+            ],
             entityTypes);
     }
 
@@ -47,6 +57,8 @@ public sealed class InvoiceModelTests
         contract.Sellers.EntityType.ClrType,
         contract.Invoices.EntityType.ClrType,
         contract.InvoiceRows.EntityType.ClrType,
+        contract.InvoiceSents.EntityType.ClrType,
+        contract.InvoiceRowSents.EntityType.ClrType,
     ];
 
     private static TestInvoiceDbContext CreateContext() =>
@@ -80,8 +92,8 @@ public sealed class InvoiceModelTests
         await using var triggerCommand = dataSource.CreateCommand(
             """
             SELECT count(*)::int FROM pg_trigger
-            WHERE tgname IN ('invoice_totals', 'invoice_row_amounts', 'invoice_row_totals')
+            WHERE tgname IN ('invoice_totals', 'invoice_row_amounts', 'invoice_row_totals', 'invoice_sent_row_amounts')
             """);
-        Assert.Equal(3, (int)(await triggerCommand.ExecuteScalarAsync())!);
+        Assert.Equal(4, (int)(await triggerCommand.ExecuteScalarAsync())!);
     }
 }

@@ -229,6 +229,10 @@ public sealed class TypeScriptEmitter
                 resZodSchema = hasResponseBody ? ToZodSchema(successResponse!.Type!, false, false) : "z.void()";
                 if (hasResponseBody)
                 {
+                    if (ImplementsIGuidId(successResponse!.Type!))
+                    {
+                        resZodSchema = $"{resZodSchema} as unknown as z.ZodType<{resTsType}, unknown>";
+                    }
                     CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
                 }
             }

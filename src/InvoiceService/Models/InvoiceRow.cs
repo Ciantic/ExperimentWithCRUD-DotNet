@@ -16,6 +16,7 @@ namespace InvoiceService.Models;
 [DbPatchable]
 [DbInsertable]
 [DbQueryable]
+[InsertableEndpoint(typeof(IInvoiceDbContext), "api/invoice-rows")]
 public sealed record InvoiceRow
 {
     [Key]

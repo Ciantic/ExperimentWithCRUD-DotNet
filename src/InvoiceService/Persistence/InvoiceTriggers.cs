@@ -55,6 +55,15 @@ internal static class InvoiceTriggers
         end;
         $$;
 
+        create or replace function invoice_sent_row_amounts() returns trigger language plpgsql as $$
+        begin
+            new."NetAmount" := round(new."Quantity" * new."UnitPrice", 2);
+            new."TaxAmount" := round(new."NetAmount" * new."TaxRate", 2);
+            new."TotalAmount" := new."NetAmount" + new."TaxAmount";
+            return new;
+        end;
+        $$;
+
         create or replace trigger invoice_totals
         before insert or update on "Invoices"
         for each row
@@ -69,5 +78,10 @@ internal static class InvoiceTriggers
         after insert or update or delete on "InvoiceRows"
         for each row
         execute function invoice_row_totals();
+
+        create or replace trigger invoice_sent_row_amounts
+        before insert or update on "InvoiceRowSents"
+        for each row
+        execute function invoice_sent_row_amounts();
         """;
 }

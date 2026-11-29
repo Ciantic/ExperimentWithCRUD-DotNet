@@ -2,11 +2,26 @@
 import { z } from "zod";
 import { ApiError, BadRequestError, ConflictError, NotFoundError, UnauthorizedError } from "../errors.ts";
 import { encodeQueryString, type HttpOperation, type QueryShape } from "../operations.ts";
-import { InvoiceIdSchema, InvoiceProjectionSchema, LoggedInUserResponseSchema, type InvoiceId, type InvoiceInsert, type InvoicePatch, type InvoiceProjection, type InvoiceQuery, type InvoiceSelected, type LoggedInUserResponse, type LoginRequest, type ProblemDetails } from "./types.ts";
+import { InvoiceIdSchema, InvoiceProjectionSchema, InvoiceRowIdSchema, InvoiceRowSentProjectionSchema, InvoiceSentIdSchema, InvoiceSentProjectionSchema, LoggedInUserResponseSchema, type InvoiceId, type InvoiceInsert, type InvoicePatch, type InvoiceProjection, type InvoiceQuery, type InvoiceRowId, type InvoiceRowInsert, type InvoiceRowSentProjection, type InvoiceRowSentQuery, type InvoiceRowSentSelected, type InvoiceSelected, type InvoiceSentId, type InvoiceSentProjection, type InvoiceSentQuery, type InvoiceSentSelected, type LoggedInUserResponse, type LoginRequest, type ProblemDetails } from "./types.ts";
 
 export class AlreadyLoggedInError extends ApiError<409, ProblemDetails> {
   readonly status = 409 as const;
   readonly code = "already_logged_in" as const;
+}
+
+export class InvoiceAlreadySentError extends ApiError<409, ProblemDetails> {
+  readonly status = 409 as const;
+  readonly code = "invoice_already_sent" as const;
+}
+
+export class InvoiceIncompleteError extends ApiError<400, ProblemDetails> {
+  readonly status = 400 as const;
+  readonly code = "invoice_incomplete" as const;
+}
+
+export class InvoiceNotFoundError extends ApiError<404, ProblemDetails> {
+  readonly status = 404 as const;
+  readonly code = "invoice_not_found" as const;
 }
 
 export function helloWorld(options?: { readonly id?: string }): HttpOperation<string, never> {
@@ -17,6 +32,31 @@ export function helloWorld(options?: { readonly id?: string }): HttpOperation<st
     path: "/HelloWorld",
     responseSchema: z.string(),
     errors: [],
+    ...(options?.id !== undefined ? { id: options.id } : {}),
+  };
+}
+
+export function invoiceRowInsert(body: InvoiceRowInsert[], options?: { readonly id?: string }): HttpOperation<InvoiceRowId[], BadRequestError | ConflictError> {
+  return {
+    kind: "request",
+    operationId: "invoiceRowInsert",
+    method: "POST",
+    path: "/api/invoice-rows",
+    body,
+    responseSchema: z.array(InvoiceRowIdSchema),
+    errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }, { status: 409, parse: (body) => new ConflictError(body as ProblemDetails) }],
+    ...(options?.id !== undefined ? { id: options.id } : {}),
+  };
+}
+
+export function invoiceRowSentQuery<const TSelect extends InvoiceRowSentQuery["select"] = undefined>(query?: InvoiceRowSentQuery & { select?: TSelect }, options?: { readonly id?: string }): HttpOperation<InvoiceRowSentSelected<QueryShape<TSelect>>[], BadRequestError> {
+  return {
+    kind: "request",
+    operationId: "invoiceRowSentQuery",
+    method: "GET",
+    path: "/api/invoice-rows-sent" + encodeQueryString(query),
+    responseSchema: z.array(InvoiceRowSentProjectionSchema) as unknown as z.ZodType<InvoiceRowSentSelected<QueryShape<TSelect>>[], unknown>,
+    errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }],
     ...(options?.id !== undefined ? { id: options.id } : {}),
   };
 }
@@ -55,6 +95,31 @@ export function invoiceInsert(body: InvoiceInsert[], options?: { readonly id?: s
     body,
     responseSchema: z.array(InvoiceIdSchema),
     errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }, { status: 409, parse: (body) => new ConflictError(body as ProblemDetails) }],
+    ...(options?.id !== undefined ? { id: options.id } : {}),
+  };
+}
+
+export function invoiceSentQuery<const TSelect extends InvoiceSentQuery["select"] = undefined, const TInclude extends InvoiceSentQuery["include"] = undefined>(query?: InvoiceSentQuery & { select?: TSelect; include?: TInclude }, options?: { readonly id?: string }): HttpOperation<InvoiceSentSelected<QueryShape<TSelect, TInclude>>[], BadRequestError> {
+  return {
+    kind: "request",
+    operationId: "invoiceSentQuery",
+    method: "GET",
+    path: "/api/invoices-sent" + encodeQueryString(query),
+    responseSchema: z.array(InvoiceSentProjectionSchema) as unknown as z.ZodType<InvoiceSentSelected<QueryShape<TSelect, TInclude>>[], unknown>,
+    errors: [{ status: 400, parse: (body) => new BadRequestError(body as ProblemDetails) }],
+    ...(options?.id !== undefined ? { id: options.id } : {}),
+  };
+}
+
+export function invoiceSend(body: InvoiceId, options?: { readonly id?: string }): HttpOperation<InvoiceSentId, InvoiceIncompleteError | InvoiceNotFoundError | InvoiceAlreadySentError> {
+  return {
+    kind: "request",
+    operationId: "invoiceSend",
+    method: "POST",
+    path: "/api/invoices/send",
+    body,
+    responseSchema: InvoiceSentIdSchema as unknown as z.ZodType<InvoiceSentId, unknown>,
+    errors: [{ status: 400, code: "invoice_incomplete", parse: (body) => new InvoiceIncompleteError(body as ProblemDetails) }, { status: 404, code: "invoice_not_found", parse: (body) => new InvoiceNotFoundError(body as ProblemDetails) }, { status: 409, code: "invoice_already_sent", parse: (body) => new InvoiceAlreadySentError(body as ProblemDetails) }],
     ...(options?.id !== undefined ? { id: options.id } : {}),
   };
 }

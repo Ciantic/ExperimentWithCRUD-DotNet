@@ -36,6 +36,12 @@ public interface IInvoiceDbContext
     /// <summary>Gets the invoice line set.</summary>
     DbSet<InvoiceRow> InvoiceRows { get; }
 
+    /// <summary>Gets the sent invoice header set.</summary>
+    DbSet<InvoiceSent> InvoiceSents { get; }
+
+    /// <summary>Gets the sent invoice line set.</summary>
+    DbSet<InvoiceRowSent> InvoiceRowSents { get; }
+
     /// <summary>Gets the entity set for <typeparamref name="TEntity"/>.</summary>
     // Named Set to match DbContext.Set<T>() so contexts implement it implicitly.
     [SuppressMessage(
@@ -63,6 +69,8 @@ public interface IInvoiceDbContext
         configurationBuilder.Properties<SellerId>().HaveConversion<SellerIdConverter>();
         configurationBuilder.Properties<InvoiceId>().HaveConversion<InvoiceIdConverter>();
         configurationBuilder.Properties<InvoiceRowId>().HaveConversion<InvoiceRowIdConverter>();
+        configurationBuilder.Properties<InvoiceSentId>().HaveConversion<InvoiceSentIdConverter>();
+        configurationBuilder.Properties<InvoiceRowSentId>().HaveConversion<InvoiceRowSentIdConverter>();
 
         configurationBuilder.Properties<Money>()
             .HaveConversion<MoneyConverter>()
@@ -92,6 +100,8 @@ public interface IInvoiceDbContext
         modelBuilder.Entity<Seller>();
         modelBuilder.Entity<Invoice>();
         modelBuilder.Entity<InvoiceRow>();
+        modelBuilder.Entity<InvoiceSent>();
+        modelBuilder.Entity<InvoiceRowSent>();
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IInvoiceDbContext).Assembly);
     }

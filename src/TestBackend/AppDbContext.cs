@@ -24,6 +24,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<InvoiceRow> InvoiceRows => Set<InvoiceRow>();
 
+    public DbSet<InvoiceSent> InvoiceSents => Set<InvoiceSent>();
+
+    public DbSet<InvoiceRowSent> InvoiceRowSents => Set<InvoiceRowSent>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         base.ConfigureConventions(configurationBuilder);

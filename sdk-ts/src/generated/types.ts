@@ -57,6 +57,160 @@ export const ValidationProblemDetailsSchema: z.ZodType<ValidationProblemDetails,
   errors: z.record(z.string(), z.array(z.string())),
 }).catchall(z.unknown());
 
+export type InvoiceRowId = string & Brand<"InvoiceRowId">;
+export const InvoiceRowIdSchema = z.uuid().brand<"InvoiceRowId">();
+
+export type TenantId = string & Brand<"TenantId">;
+export const TenantIdSchema = z.uuid().brand<"TenantId">();
+
+export type InvoiceId = string & Brand<"InvoiceId">;
+export const InvoiceIdSchema = z.uuid().brand<"InvoiceId">();
+
+/** Monetary amount with up to two decimal places. */
+export type Money = string & Brand<"Money">;
+export const MoneySchema = z.string().regex(/^-?\d+(?:\.\d{1,2})?$/).brand<"Money">();
+
+/** Tax rate formatted as a percentage string (e.g. '25.5 %') or decimal fraction. */
+export type TaxRate = string & Brand<"TaxRate">;
+export const TaxRateSchema = z.string().regex(/^-?\d+(?:\.\d+)?(?:\s*%)?$/).brand<"TaxRate">();
+
+export type InvoiceRowInsert = {
+  id?: InvoiceRowId | null;
+  tenantId: TenantId;
+  invoiceId: InvoiceId;
+  description?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  unitPrice?: Money | null;
+  taxRate?: TaxRate | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+};
+export const InvoiceRowInsertSchema: z.ZodType<InvoiceRowInsert, unknown> = z.object({
+  id: z.exactOptional(InvoiceRowIdSchema.nullable()),
+  tenantId: TenantIdSchema,
+  invoiceId: InvoiceIdSchema,
+  description: z.exactOptional(z.string().nullable()),
+  quantity: z.exactOptional(z.number().nullable()),
+  unit: z.exactOptional(z.string().nullable()),
+  unitPrice: z.exactOptional(MoneySchema.nullable()),
+  taxRate: z.exactOptional(TaxRateSchema.nullable()),
+  createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
+  updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
+});
+
+export type ProblemDetails = {
+  type?: string | null;
+  title?: string | null;
+  status?: number | null;
+  detail?: string | null;
+  instance?: string | null;
+  [key: string]: unknown;
+};
+export const ProblemDetailsSchema: z.ZodType<ProblemDetails, unknown> = z.object({
+  type: z.exactOptional(z.string().nullable()),
+  title: z.exactOptional(z.string().nullable()),
+  status: z.exactOptional(z.number().int().nullable()),
+  detail: z.exactOptional(z.string().nullable()),
+  instance: z.exactOptional(z.string().nullable()),
+}).catchall(z.unknown());
+
+export type InvoiceRowSentField = "id" | "tenantId" | "invoiceSentId" | "description" | "quantity" | "unit" | "unitPrice" | "taxRate" | "netAmount" | "taxAmount" | "totalAmount";
+export const InvoiceRowSentFieldSchema: z.ZodType<InvoiceRowSentField> = z.enum(["id", "tenantId", "invoiceSentId", "description", "quantity", "unit", "unitPrice", "taxRate", "netAmount", "taxAmount", "totalAmount"]);
+
+export type InvoiceRowSentId = string & Brand<"InvoiceRowSentId">;
+export const InvoiceRowSentIdSchema = z.uuid().brand<"InvoiceRowSentId">();
+
+export type InvoiceSentId = string & Brand<"InvoiceSentId">;
+export const InvoiceSentIdSchema = z.uuid().brand<"InvoiceSentId">();
+
+export type InvoiceRowSentFilter = {
+  and?: InvoiceRowSentFilter[];
+  or?: InvoiceRowSentFilter[];
+  id?: InvoiceRowSentId;
+  id__any?: InvoiceRowSentId[];
+  invoiceSentId?: InvoiceSentId;
+  invoiceSentId__any?: InvoiceSentId[];
+  tenantId?: TenantId;
+};
+export const InvoiceRowSentFilterSchema: z.ZodType<InvoiceRowSentFilter, unknown> = z.object({
+  and: z.exactOptional(z.lazy(() => z.array(InvoiceRowSentFilterSchema))),
+  or: z.exactOptional(z.lazy(() => z.array(InvoiceRowSentFilterSchema))),
+  id: z.exactOptional(InvoiceRowSentIdSchema),
+  id__any: z.exactOptional(z.array(InvoiceRowSentIdSchema)),
+  invoiceSentId: z.exactOptional(InvoiceSentIdSchema),
+  invoiceSentId__any: z.exactOptional(z.array(InvoiceSentIdSchema)),
+  tenantId: z.exactOptional(TenantIdSchema),
+});
+
+export type InvoiceRowSentOrderBy = "id" | "id asc" | "id desc" | "tenantId" | "tenantId asc" | "tenantId desc" | "invoiceSentId" | "invoiceSentId asc" | "invoiceSentId desc" | "description" | "description asc" | "description desc" | "quantity" | "quantity asc" | "quantity desc" | "unit" | "unit asc" | "unit desc" | "unitPrice" | "unitPrice asc" | "unitPrice desc" | "taxRate" | "taxRate asc" | "taxRate desc" | "netAmount" | "netAmount asc" | "netAmount desc" | "taxAmount" | "taxAmount asc" | "taxAmount desc" | "totalAmount" | "totalAmount asc" | "totalAmount desc";
+export const InvoiceRowSentOrderBySchema: z.ZodType<InvoiceRowSentOrderBy> = z.enum(["id", "id asc", "id desc", "tenantId", "tenantId asc", "tenantId desc", "invoiceSentId", "invoiceSentId asc", "invoiceSentId desc", "description", "description asc", "description desc", "quantity", "quantity asc", "quantity desc", "unit", "unit asc", "unit desc", "unitPrice", "unitPrice asc", "unitPrice desc", "taxRate", "taxRate asc", "taxRate desc", "netAmount", "netAmount asc", "netAmount desc", "taxAmount", "taxAmount asc", "taxAmount desc", "totalAmount", "totalAmount asc", "totalAmount desc"]);
+
+export type InvoiceRowSentQuery = {
+  select?: InvoiceRowSentField[] | null;
+  filters?: InvoiceRowSentFilter | null;
+  orderBy?: InvoiceRowSentOrderBy[] | null;
+  limit?: number | null;
+  offset?: number | null;
+};
+export const InvoiceRowSentQuerySchema: z.ZodType<InvoiceRowSentQuery, unknown> = z.object({
+  select: z.exactOptional(z.array(InvoiceRowSentFieldSchema).nullable()),
+  filters: z.exactOptional(InvoiceRowSentFilterSchema.nullable()),
+  orderBy: z.exactOptional(z.array(InvoiceRowSentOrderBySchema).nullable()),
+  limit: z.exactOptional(z.number().int().nullable()),
+  offset: z.exactOptional(z.number().int().nullable()),
+});
+
+export type InvoiceRowSentProjection = {
+  id?: InvoiceRowSentId;
+  tenantId?: TenantId;
+  invoiceSentId?: InvoiceSentId;
+  description?: string;
+  quantity?: number;
+  unit?: string;
+  unitPrice?: Money;
+  taxRate?: TaxRate;
+  netAmount?: Money;
+  taxAmount?: Money;
+  totalAmount?: Money;
+};
+export const InvoiceRowSentProjectionSchema: z.ZodType<InvoiceRowSentProjection, unknown> = z.object({
+  id: z.exactOptional(InvoiceRowSentIdSchema),
+  tenantId: z.exactOptional(TenantIdSchema),
+  invoiceSentId: z.exactOptional(InvoiceSentIdSchema),
+  description: z.exactOptional(z.string()),
+  quantity: z.exactOptional(z.number()),
+  unit: z.exactOptional(z.string()),
+  unitPrice: z.exactOptional(MoneySchema),
+  taxRate: z.exactOptional(TaxRateSchema),
+  netAmount: z.exactOptional(MoneySchema),
+  taxAmount: z.exactOptional(MoneySchema),
+  totalAmount: z.exactOptional(MoneySchema),
+});
+
+export type InvoiceRowSentFields = {
+  id: InvoiceRowSentId;
+  tenantId: TenantId;
+  invoiceSentId: InvoiceSentId;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitPrice: Money;
+  taxRate: TaxRate;
+  netAmount: Money;
+  taxAmount: Money;
+  totalAmount: Money;
+};
+
+export type InvoiceRowSentSelected<TQuery extends InvoiceRowSentQuery | undefined = undefined> =
+  SelectedFields<InvoiceRowSentFields,
+    TQuery extends { readonly select: infer S extends readonly InvoiceRowSentField[] | null | undefined }
+      ? S
+      : TQuery extends { readonly select?: infer S extends readonly InvoiceRowSentField[] | null | undefined }
+        ? (S extends readonly (infer K)[] ? (InvoiceRowSentField extends K ? S : undefined) : undefined)
+        : undefined
+  >;
+
 export type InvoiceField = "id" | "tenantId" | "number" | "customerId" | "sellerId" | "language" | "issueDate" | "dueDate" | "netAmount" | "taxAmount" | "totalAmount" | "notes" | "createdAt" | "updatedAt" | "deletedAt" | "version";
 export const InvoiceFieldSchema: z.ZodType<InvoiceField> = z.enum(["id", "tenantId", "number", "customerId", "sellerId", "language", "issueDate", "dueDate", "netAmount", "taxAmount", "totalAmount", "notes", "createdAt", "updatedAt", "deletedAt", "version"]);
 
@@ -72,15 +226,6 @@ export const CustomerReferenceIncludeSchema: z.ZodType<CustomerReferenceInclude,
 
 export type InvoiceRowField = "id" | "tenantId" | "invoiceId" | "description" | "quantity" | "unit" | "unitPrice" | "taxRate" | "netAmount" | "taxAmount" | "totalAmount" | "createdAt" | "updatedAt" | "version";
 export const InvoiceRowFieldSchema: z.ZodType<InvoiceRowField> = z.enum(["id", "tenantId", "invoiceId", "description", "quantity", "unit", "unitPrice", "taxRate", "netAmount", "taxAmount", "totalAmount", "createdAt", "updatedAt", "version"]);
-
-export type InvoiceRowId = string & Brand<"InvoiceRowId">;
-export const InvoiceRowIdSchema = z.uuid().brand<"InvoiceRowId">();
-
-export type InvoiceId = string & Brand<"InvoiceId">;
-export const InvoiceIdSchema = z.uuid().brand<"InvoiceId">();
-
-export type TenantId = string & Brand<"TenantId">;
-export const TenantIdSchema = z.uuid().brand<"TenantId">();
 
 export type InvoiceRowFilter = {
   and?: InvoiceRowFilter[];
@@ -133,10 +278,6 @@ export const CustomerIdSchema = z.uuid().brand<"CustomerId">();
 
 export type SellerId = string & Brand<"SellerId">;
 export const SellerIdSchema = z.uuid().brand<"SellerId">();
-
-/** Monetary amount with up to two decimal places. */
-export type Money = string & Brand<"Money">;
-export const MoneySchema = z.string().regex(/^-?\d+(?:\.\d{1,2})?$/).brand<"Money">();
 
 export type InvoiceFilter = {
   and?: InvoiceFilter[];
@@ -302,10 +443,6 @@ export type CustomerSelected<TQuery extends CustomerReferenceInclude | undefined
         : undefined
   >;
 
-/** Tax rate formatted as a percentage string (e.g. '25.5 %') or decimal fraction. */
-export type TaxRate = string & Brand<"TaxRate">;
-export const TaxRateSchema = z.string().regex(/^-?\d+(?:\.\d+)?(?:\s*%)?$/).brand<"TaxRate">();
-
 export type InvoiceRowProjection = {
   id?: InvoiceRowId;
   tenantId?: TenantId;
@@ -440,22 +577,6 @@ export type InvoiceSelected<TQuery extends InvoiceQuery | undefined = undefined>
       ? (InvoiceInclude extends NonNullable<I> ? InvoiceIncluded<NonNullable<I>> : unknown)
       : unknown);
 
-export type ProblemDetails = {
-  type?: string | null;
-  title?: string | null;
-  status?: number | null;
-  detail?: string | null;
-  instance?: string | null;
-  [key: string]: unknown;
-};
-export const ProblemDetailsSchema: z.ZodType<ProblemDetails, unknown> = z.object({
-  type: z.exactOptional(z.string().nullable()),
-  title: z.exactOptional(z.string().nullable()),
-  status: z.exactOptional(z.number().int().nullable()),
-  detail: z.exactOptional(z.string().nullable()),
-  instance: z.exactOptional(z.string().nullable()),
-}).catchall(z.unknown());
-
 export type InvoicePatch = {
   id: InvoiceId;
   tenantId: TenantId;
@@ -511,6 +632,212 @@ export const InvoiceInsertSchema: z.ZodType<InvoiceInsert, unknown> = z.object({
   updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
   deletedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s)).nullable()),
 });
+
+export type InvoiceSentField = "id" | "tenantId" | "invoiceId" | "sentAt" | "number" | "customerId" | "customerName" | "customerEmail" | "customerAddress" | "customerBusinessId" | "customerEInvoiceAddress" | "customerEInvoiceOperator" | "sellerId" | "sellerName" | "sellerBusinessId" | "sellerEInvoiceAddress" | "sellerEInvoiceOperator" | "language" | "issueDate" | "dueDate" | "notes" | "netAmount" | "taxAmount" | "totalAmount";
+export const InvoiceSentFieldSchema: z.ZodType<InvoiceSentField> = z.enum(["id", "tenantId", "invoiceId", "sentAt", "number", "customerId", "customerName", "customerEmail", "customerAddress", "customerBusinessId", "customerEInvoiceAddress", "customerEInvoiceOperator", "sellerId", "sellerName", "sellerBusinessId", "sellerEInvoiceAddress", "sellerEInvoiceOperator", "language", "issueDate", "dueDate", "notes", "netAmount", "taxAmount", "totalAmount"]);
+
+export type InvoiceSentInclude = {
+  rows?: InvoiceRowSentQuery | null;
+};
+export const InvoiceSentIncludeSchema: z.ZodType<InvoiceSentInclude, unknown> = z.object({
+  rows: z.exactOptional(InvoiceRowSentQuerySchema.nullable()),
+});
+
+export type InvoiceSentFilter = {
+  and?: InvoiceSentFilter[];
+  or?: InvoiceSentFilter[];
+  customerId?: CustomerId | null;
+  customerId__neq?: CustomerId;
+  customerId__any?: CustomerId[];
+  customerId__isNull?: boolean;
+  dueDate?: Date;
+  dueDate__gt?: Date;
+  dueDate__gte?: Date;
+  dueDate__lt?: Date;
+  dueDate__lte?: Date;
+  id?: InvoiceSentId;
+  id__any?: InvoiceSentId[];
+  invoiceId?: InvoiceId;
+  invoiceId__any?: InvoiceId[];
+  issueDate?: Date;
+  issueDate__gt?: Date;
+  issueDate__gte?: Date;
+  issueDate__lt?: Date;
+  issueDate__lte?: Date;
+  number?: string;
+  number__any?: string[];
+  number__startsWith?: string;
+  number__iLike?: string;
+  sellerId?: SellerId | null;
+  sellerId__any?: SellerId[];
+  sellerId__isNull?: boolean;
+  sentAt__gt?: Date;
+  sentAt__gte?: Date;
+  sentAt__lt?: Date;
+  sentAt__lte?: Date;
+  tenantId?: TenantId;
+  totalAmount?: Money;
+  totalAmount__gt?: Money;
+  totalAmount__gte?: Money;
+  totalAmount__lt?: Money;
+  totalAmount__lte?: Money;
+};
+export const InvoiceSentFilterSchema: z.ZodType<InvoiceSentFilter, unknown> = z.object({
+  and: z.exactOptional(z.lazy(() => z.array(InvoiceSentFilterSchema))),
+  or: z.exactOptional(z.lazy(() => z.array(InvoiceSentFilterSchema))),
+  customerId: z.exactOptional(CustomerIdSchema.nullable()),
+  customerId__neq: z.exactOptional(CustomerIdSchema),
+  customerId__any: z.exactOptional(z.array(CustomerIdSchema)),
+  customerId__isNull: z.exactOptional(z.boolean()),
+  dueDate: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  dueDate__gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  dueDate__gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  dueDate__lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  dueDate__lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  id: z.exactOptional(InvoiceSentIdSchema),
+  id__any: z.exactOptional(z.array(InvoiceSentIdSchema)),
+  invoiceId: z.exactOptional(InvoiceIdSchema),
+  invoiceId__any: z.exactOptional(z.array(InvoiceIdSchema)),
+  issueDate: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  issueDate__gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  issueDate__gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  issueDate__lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  issueDate__lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  number: z.exactOptional(z.string()),
+  number__any: z.exactOptional(z.array(z.string())),
+  number__startsWith: z.exactOptional(z.string()),
+  number__iLike: z.exactOptional(z.string()),
+  sellerId: z.exactOptional(SellerIdSchema.nullable()),
+  sellerId__any: z.exactOptional(z.array(SellerIdSchema)),
+  sellerId__isNull: z.exactOptional(z.boolean()),
+  sentAt__gt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  sentAt__gte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  sentAt__lt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  sentAt__lte: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  tenantId: z.exactOptional(TenantIdSchema),
+  totalAmount: z.exactOptional(MoneySchema),
+  totalAmount__gt: z.exactOptional(MoneySchema),
+  totalAmount__gte: z.exactOptional(MoneySchema),
+  totalAmount__lt: z.exactOptional(MoneySchema),
+  totalAmount__lte: z.exactOptional(MoneySchema),
+});
+
+export type InvoiceSentOrderBy = "id" | "id asc" | "id desc" | "tenantId" | "tenantId asc" | "tenantId desc" | "invoiceId" | "invoiceId asc" | "invoiceId desc" | "sentAt" | "sentAt asc" | "sentAt desc" | "number" | "number asc" | "number desc" | "customerId" | "customerId asc" | "customerId desc" | "customerName" | "customerName asc" | "customerName desc" | "customerEmail" | "customerEmail asc" | "customerEmail desc" | "customerAddress" | "customerAddress asc" | "customerAddress desc" | "customerBusinessId" | "customerBusinessId asc" | "customerBusinessId desc" | "customerEInvoiceAddress" | "customerEInvoiceAddress asc" | "customerEInvoiceAddress desc" | "customerEInvoiceOperator" | "customerEInvoiceOperator asc" | "customerEInvoiceOperator desc" | "sellerId" | "sellerId asc" | "sellerId desc" | "sellerName" | "sellerName asc" | "sellerName desc" | "sellerBusinessId" | "sellerBusinessId asc" | "sellerBusinessId desc" | "sellerEInvoiceAddress" | "sellerEInvoiceAddress asc" | "sellerEInvoiceAddress desc" | "sellerEInvoiceOperator" | "sellerEInvoiceOperator asc" | "sellerEInvoiceOperator desc" | "language" | "language asc" | "language desc" | "issueDate" | "issueDate asc" | "issueDate desc" | "dueDate" | "dueDate asc" | "dueDate desc" | "notes" | "notes asc" | "notes desc" | "netAmount" | "netAmount asc" | "netAmount desc" | "taxAmount" | "taxAmount asc" | "taxAmount desc" | "totalAmount" | "totalAmount asc" | "totalAmount desc";
+export const InvoiceSentOrderBySchema: z.ZodType<InvoiceSentOrderBy> = z.enum(["id", "id asc", "id desc", "tenantId", "tenantId asc", "tenantId desc", "invoiceId", "invoiceId asc", "invoiceId desc", "sentAt", "sentAt asc", "sentAt desc", "number", "number asc", "number desc", "customerId", "customerId asc", "customerId desc", "customerName", "customerName asc", "customerName desc", "customerEmail", "customerEmail asc", "customerEmail desc", "customerAddress", "customerAddress asc", "customerAddress desc", "customerBusinessId", "customerBusinessId asc", "customerBusinessId desc", "customerEInvoiceAddress", "customerEInvoiceAddress asc", "customerEInvoiceAddress desc", "customerEInvoiceOperator", "customerEInvoiceOperator asc", "customerEInvoiceOperator desc", "sellerId", "sellerId asc", "sellerId desc", "sellerName", "sellerName asc", "sellerName desc", "sellerBusinessId", "sellerBusinessId asc", "sellerBusinessId desc", "sellerEInvoiceAddress", "sellerEInvoiceAddress asc", "sellerEInvoiceAddress desc", "sellerEInvoiceOperator", "sellerEInvoiceOperator asc", "sellerEInvoiceOperator desc", "language", "language asc", "language desc", "issueDate", "issueDate asc", "issueDate desc", "dueDate", "dueDate asc", "dueDate desc", "notes", "notes asc", "notes desc", "netAmount", "netAmount asc", "netAmount desc", "taxAmount", "taxAmount asc", "taxAmount desc", "totalAmount", "totalAmount asc", "totalAmount desc"]);
+
+export type InvoiceSentQuery = {
+  select?: InvoiceSentField[] | null;
+  include?: InvoiceSentInclude | null;
+  filters?: InvoiceSentFilter | null;
+  orderBy?: InvoiceSentOrderBy[] | null;
+  limit?: number | null;
+  offset?: number | null;
+};
+export const InvoiceSentQuerySchema: z.ZodType<InvoiceSentQuery, unknown> = z.object({
+  select: z.exactOptional(z.array(InvoiceSentFieldSchema).nullable()),
+  include: z.exactOptional(InvoiceSentIncludeSchema.nullable()),
+  filters: z.exactOptional(InvoiceSentFilterSchema.nullable()),
+  orderBy: z.exactOptional(z.array(InvoiceSentOrderBySchema).nullable()),
+  limit: z.exactOptional(z.number().int().nullable()),
+  offset: z.exactOptional(z.number().int().nullable()),
+});
+
+export type InvoiceSentProjection = {
+  id?: InvoiceSentId;
+  tenantId?: TenantId;
+  invoiceId?: InvoiceId;
+  sentAt?: Date;
+  number?: string;
+  customerId?: CustomerId | null;
+  customerName?: string;
+  customerEmail?: EmailAddress;
+  customerAddress?: string;
+  customerBusinessId?: string;
+  customerEInvoiceAddress?: string | null;
+  customerEInvoiceOperator?: string | null;
+  sellerId?: SellerId | null;
+  sellerName?: string;
+  sellerBusinessId?: string;
+  sellerEInvoiceAddress?: string | null;
+  sellerEInvoiceOperator?: string | null;
+  language?: LanguageCode;
+  issueDate?: Date;
+  dueDate?: Date;
+  notes?: string;
+  netAmount?: Money;
+  taxAmount?: Money;
+  totalAmount?: Money;
+  rows?: InvoiceRowSentProjection[];
+};
+export const InvoiceSentProjectionSchema: z.ZodType<InvoiceSentProjection, unknown> = z.object({
+  id: z.exactOptional(InvoiceSentIdSchema),
+  tenantId: z.exactOptional(TenantIdSchema),
+  invoiceId: z.exactOptional(InvoiceIdSchema),
+  sentAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  number: z.exactOptional(z.string()),
+  customerId: z.exactOptional(CustomerIdSchema.nullable()),
+  customerName: z.exactOptional(z.string()),
+  customerEmail: z.exactOptional(EmailAddressSchema),
+  customerAddress: z.exactOptional(z.string()),
+  customerBusinessId: z.exactOptional(z.string()),
+  customerEInvoiceAddress: z.exactOptional(z.string().nullable()),
+  customerEInvoiceOperator: z.exactOptional(z.string().nullable()),
+  sellerId: z.exactOptional(SellerIdSchema.nullable()),
+  sellerName: z.exactOptional(z.string()),
+  sellerBusinessId: z.exactOptional(z.string()),
+  sellerEInvoiceAddress: z.exactOptional(z.string().nullable()),
+  sellerEInvoiceOperator: z.exactOptional(z.string().nullable()),
+  language: z.exactOptional(LanguageCodeSchema),
+  issueDate: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  dueDate: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
+  notes: z.exactOptional(z.string()),
+  netAmount: z.exactOptional(MoneySchema),
+  taxAmount: z.exactOptional(MoneySchema),
+  totalAmount: z.exactOptional(MoneySchema),
+  rows: z.exactOptional(z.array(InvoiceRowSentProjectionSchema)),
+});
+
+export type InvoiceSentFields = {
+  id: InvoiceSentId;
+  tenantId: TenantId;
+  invoiceId: InvoiceId;
+  sentAt: Date;
+  number: string;
+  customerId: CustomerId | null;
+  customerName: string;
+  customerEmail: EmailAddress;
+  customerAddress: string;
+  customerBusinessId: string;
+  customerEInvoiceAddress: string | null;
+  customerEInvoiceOperator: string | null;
+  sellerId: SellerId | null;
+  sellerName: string;
+  sellerBusinessId: string;
+  sellerEInvoiceAddress: string | null;
+  sellerEInvoiceOperator: string | null;
+  language: LanguageCode;
+  issueDate: Date;
+  dueDate: Date;
+  notes: string;
+  netAmount: Money;
+  taxAmount: Money;
+  totalAmount: Money;
+};
+
+export type InvoiceSentIncluded<TInclude extends InvoiceSentInclude | null | undefined> = (TInclude extends { readonly rows: infer C extends InvoiceRowSentQuery } ? { rows: InvoiceRowSentSelected<C>[] } : TInclude extends { readonly rows?: infer C extends InvoiceRowSentQuery | null | undefined } ? InvoiceRowSentQuery extends NonNullable<C> ? { rows?: InvoiceRowSentSelected<NonNullable<C>>[] } : unknown : unknown);
+
+export type InvoiceSentSelected<TQuery extends InvoiceSentQuery | undefined = undefined> =
+  SelectedFields<InvoiceSentFields,
+    TQuery extends { readonly select: infer S extends readonly InvoiceSentField[] | null | undefined }
+      ? S
+      : TQuery extends { readonly select?: infer S extends readonly InvoiceSentField[] | null | undefined }
+        ? (S extends readonly (infer K)[] ? (InvoiceSentField extends K ? S : undefined) : undefined)
+        : undefined
+  > & (TQuery extends { readonly include: infer I extends InvoiceSentInclude }
+    ? InvoiceSentIncluded<I>
+    : TQuery extends { readonly include?: infer I extends InvoiceSentInclude | null | undefined }
+      ? (InvoiceSentInclude extends NonNullable<I> ? InvoiceSentIncluded<NonNullable<I>> : unknown)
+      : unknown);
 
 export type LoginRequest = {
   username: string;
