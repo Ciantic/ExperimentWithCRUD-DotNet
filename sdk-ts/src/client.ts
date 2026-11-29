@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   type ApiError,
   BatchRollbackError,
@@ -157,7 +158,7 @@ export class ApiClient {
     const body = await readJsonOrUndefined(response);
 
     if (response.ok) {
-      const data = operation.responseSchema.parse(body);
+      const data = z.parse(operation.responseSchema, body);
       return { ok: true, status: response.status, data };
     }
 
@@ -229,7 +230,7 @@ function mapBatchResult(op: BatchChild, raw: BatchEntryResult): SafeResult<Batch
       return {
         ok: true,
         status,
-        data: op.responseSchema.parse(body),
+        data: z.parse(op.responseSchema, body),
       };
     }
 

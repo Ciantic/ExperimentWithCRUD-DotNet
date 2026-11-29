@@ -46,6 +46,7 @@ public sealed class TypeScriptEmitter
     private readonly HashSet<Type> _requestTypes = [];
     private bool _usesBrand;
     private bool _usesSelectedFields;
+    private bool _usesBuildProjectionSchema;
 
     public TypeScriptEmitter(
         JsonSerializerOptions? jsonOptions = null,
@@ -107,7 +108,9 @@ public sealed class TypeScriptEmitter
         }
         if (_usesSelectedFields)
         {
-            header.AppendLine("import type { SelectedFields } from \"../operations.ts\";");
+            header.AppendLine(_usesBuildProjectionSchema
+                ? "import { buildProjectionSchema, type FieldSchemas, type SelectedFields } from \"../operations.ts\";"
+                : "import type { FieldSchemas, SelectedFields } from \"../operations.ts\";");
         }
         header.AppendLine();
         header.Append(body);
@@ -148,6 +151,7 @@ public sealed class TypeScriptEmitter
         var typeImports = new HashSet<string>(StringComparer.Ordinal) { "ProblemDetails" };
         var schemaImports = new HashSet<string>(StringComparer.Ordinal);
         var usesQueryShape = false;
+        var usesBuildProjectionSchema = false;
 
         var sb = new StringBuilder();
 
@@ -218,10 +222,22 @@ public sealed class TypeScriptEmitter
             if (queryProjectionEntity is not null)
             {
                 var selectedName = $"{queryProjectionEntity}Selected";
+                var fieldSchemasName = $"{queryProjectionEntity}FieldSchemas";
                 typeImports.Add(selectedName);
-                CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
+                schemaImports.Add(fieldSchemasName);
+                usesBuildProjectionSchema = true;
                 resTsType = $"{selectedName}<{selectionShape}>[]";
-                resZodSchema = $"{ToZodSchema(successResponse!.Type!, false, false)} as unknown as z.ZodType<{resTsType}, unknown>";
+                if (TryGetCollectionElementType(successResponse!.Type!, out var projectionType)
+                    && HasProjectionIncludeSchemas(projectionType, queryProjectionEntity))
+                {
+                    var includeSchemasName = $"{queryProjectionEntity}IncludeSchemas";
+                    schemaImports.Add(includeSchemasName);
+                    resZodSchema = $"z.array(buildProjectionSchema<{selectedName}<{selectionShape}>>({fieldSchemasName}, query, {includeSchemasName}))";
+                }
+                else
+                {
+                    resZodSchema = $"z.array(buildProjectionSchema<{selectedName}<{selectionShape}>>({fieldSchemasName}, query))";
+                }
             }
             else
             {
@@ -229,10 +245,6 @@ public sealed class TypeScriptEmitter
                 resZodSchema = hasResponseBody ? ToZodSchema(successResponse!.Type!, false, false) : "z.void()";
                 if (hasResponseBody)
                 {
-                    if (ImplementsIGuidId(successResponse!.Type!))
-                    {
-                        resZodSchema = $"{resZodSchema} as unknown as z.ZodType<{resTsType}, unknown>";
-                    }
                     CollectTypeAndSchemaImports(successResponse!.Type!, typeImports, schemaImports);
                 }
             }
@@ -362,9 +374,18 @@ public sealed class TypeScriptEmitter
             header.Append("import { ").Append(string.Join(", ", errorImports)).AppendLine(" } from \"../errors.ts\";");
         }
 
-        header.Append("import { encodeQueryString, type HttpOperation")
-            .Append(usesQueryShape ? ", type QueryShape" : "")
-            .AppendLine(" } from \"../operations.ts\";");
+        var operationsImports = new List<string>();
+        if (usesBuildProjectionSchema)
+        {
+            operationsImports.Add("buildProjectionSchema");
+        }
+        operationsImports.Add("encodeQueryString");
+        operationsImports.Add("type HttpOperation");
+        if (usesQueryShape)
+        {
+            operationsImports.Add("type QueryShape");
+        }
+        header.Append("import { ").Append(string.Join(", ", operationsImports)).AppendLine(" } from \"../operations.ts\";");
 
         var allTypeImports = typeImports
             .Select(t => $"type {t}")
@@ -954,6 +975,7 @@ public sealed class TypeScriptEmitter
         sb.Append("export type ").Append(fieldsTypeName).AppendLine(" = {");
 
         var includeProperties = new List<(string JsonName, Type PropType, bool IsNullable)>();
+        var fieldSchemaLines = new List<string>();
 
         foreach (var prop in typeInfo.Properties)
         {
@@ -972,6 +994,18 @@ public sealed class TypeScriptEmitter
             {
                 var tsType = ToTsType(effectiveType, isNullable);
                 sb.Append("  ").Append(prop.Name).Append(": ").Append(tsType).AppendLine(";");
+
+                var useLazy = ContainsRecursiveReference(effectiveType, projectionType);
+                var zodExpr = ToZodSchemaCore(UnwrapNullable(effectiveType), useLazy);
+                if (memberInfo is not null)
+                {
+                    zodExpr = ApplyValidationAttributes(zodExpr, effectiveType, memberInfo);
+                }
+                if (isNullable)
+                {
+                    zodExpr = $"{zodExpr}.nullable()";
+                }
+                fieldSchemaLines.Add($"  {prop.Name}: {zodExpr},");
             }
             else
             {
@@ -979,6 +1013,14 @@ public sealed class TypeScriptEmitter
             }
         }
 
+        sb.AppendLine("};");
+
+        sb.AppendLine();
+        sb.Append("export const ").Append(entityName).Append("FieldSchemas: FieldSchemas<").Append(fieldsTypeName).AppendLine("> = {");
+        foreach (var line in fieldSchemaLines)
+        {
+            sb.AppendLine(line);
+        }
         sb.AppendLine("};");
 
         var includeType = projectionType.Assembly.GetType($"{projectionType.Namespace}.{entityName}Include");
@@ -1008,6 +1050,7 @@ public sealed class TypeScriptEmitter
                 .Append("<TInclude extends ").Append(includeTypeName).Append(" | null | undefined> = ");
 
             var branchExprs = new List<string>();
+            var includeSchemaLines = new List<string>();
             foreach (var incProp in includeTypeInfo.Properties)
             {
                 var incInnerType = UnwrapNullable(incProp.PropertyType);
@@ -1029,6 +1072,11 @@ public sealed class TypeScriptEmitter
                 {
                     var targetEntity = elemProj.Name[..^"Projection".Length];
                     targetSelectedExpr = $"{targetEntity}Selected<C>[]";
+                    var includeSchemasArg = HasProjectionIncludeSchemas(elemProj, targetEntity)
+                        ? $", {targetEntity}IncludeSchemas"
+                        : "";
+                    includeSchemaLines.Add(
+                        $"  {incProp.Name}: (subQuery: {incArgTypeName}) => z.array(buildProjectionSchema<{targetEntity}Projection>({targetEntity}FieldSchemas, subQuery{includeSchemasArg})),");
                 }
                 else
                 {
@@ -1042,6 +1090,12 @@ public sealed class TypeScriptEmitter
                     targetSelectedExpr = projMatch.IsNullable
                         ? $"{targetEntity}Selected<C> | null"
                         : $"{targetEntity}Selected<C>";
+                    var includeSchemasArg = HasProjectionIncludeSchemas(elemProjSingle, targetEntity)
+                        ? $", {targetEntity}IncludeSchemas"
+                        : "";
+                    var nullableSuffix = projMatch.IsNullable ? ".nullable()" : "";
+                    includeSchemaLines.Add(
+                        $"  {incProp.Name}: (subQuery: {incArgTypeName}) => buildProjectionSchema<{targetEntity}Projection>({targetEntity}FieldSchemas, subQuery{includeSchemasArg}){nullableSuffix},");
                 }
 
                 var wideSelectedExpr = targetSelectedExpr.Replace("<C>", "<NonNullable<C>>", StringComparison.Ordinal);
@@ -1057,6 +1111,18 @@ public sealed class TypeScriptEmitter
             }
 
             sb.AppendLine(branchExprs.Count > 0 ? string.Join(" & ", branchExprs) + ";" : "unknown;");
+
+            if (includeSchemaLines.Count > 0)
+            {
+                _usesBuildProjectionSchema = true;
+                sb.AppendLine();
+                sb.Append("export const ").Append(entityName).AppendLine("IncludeSchemas = {");
+                foreach (var line in includeSchemaLines)
+                {
+                    sb.AppendLine(line);
+                }
+                sb.AppendLine("};");
+            }
 
             sb.AppendLine();
             sb.Append("export type ").Append(entityName).Append("Selected<TQuery extends ")
@@ -1086,6 +1152,41 @@ public sealed class TypeScriptEmitter
             sb.AppendLine("        : undefined");
             sb.AppendLine("  >;");
         }
+    }
+
+    private bool HasProjectionIncludeSchemas(Type projectionType, string entityName)
+    {
+        var includeType = projectionType.Assembly.GetType($"{projectionType.Namespace}.{entityName}Include");
+        if (includeType is null || !_typeNames.ContainsKey(includeType))
+        {
+            return false;
+        }
+
+        var projProps = _jsonOptions.GetTypeInfo(projectionType).Properties
+            .ToDictionary(p => p.Name, p => p, StringComparer.Ordinal);
+
+        foreach (var incProp in _jsonOptions.GetTypeInfo(includeType).Properties)
+        {
+            var incInnerType = UnwrapNullable(incProp.PropertyType);
+            if (!_typeNames.ContainsKey(incInnerType) || !projProps.TryGetValue(incProp.Name, out var projProp))
+            {
+                continue;
+            }
+
+            var effectiveType = IsPresentType(projProp.PropertyType, out var presentInner)
+                ? presentInner
+                : projProp.PropertyType;
+            var targetType = TryGetCollectionElementType(effectiveType, out var elemProj)
+                ? elemProj
+                : UnwrapNullable(effectiveType);
+
+            if (targetType.Name.EndsWith("Projection", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryGetQueryProjectionMetadata(
@@ -1647,5 +1748,6 @@ public sealed class TypeScriptEmitter
         _requestTypes.Clear();
         _usesBrand = false;
         _usesSelectedFields = false;
+        _usesBuildProjectionSchema = false;
     }
 }

@@ -169,9 +169,14 @@ public sealed class TypeScriptEmitterTests
             output,
             StringComparison.Ordinal);
         Assert.Contains(
-            "import { encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
+            "import { buildProjectionSchema, encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
             output,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "responseSchema: z.array(buildProjectionSchema<WidgetSelected<QueryShape<TSelect, TInclude>>>(WidgetFieldSchemas, query)),",
+            output,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("as unknown as", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -206,9 +211,14 @@ public sealed class TypeScriptEmitterTests
             output,
             StringComparison.Ordinal);
         Assert.Contains(
-            "import { encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
+            "import { buildProjectionSchema, encodeQueryString, type HttpOperation, type QueryShape } from \"../operations.ts\";",
             output,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "responseSchema: z.array(buildProjectionSchema<GadgetSelected<QueryShape<TSelect>>>(GadgetFieldSchemas, query)),",
+            output,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("as unknown as", output, StringComparison.Ordinal);
     }
 
     [Fact]
