@@ -52,9 +52,13 @@ public sealed class CommonJsonOptionsTests
 
         CommonJsonOptions.ApplyTo(options);
 
+        Assert.Equal(CommonJsonOptions.Default.DefaultIgnoreCondition, options.DefaultIgnoreCondition);
         Assert.True(options.RespectNullableAnnotations);
         Assert.Same(CommonJsonOptions.Default.TypeInfoResolver, options.TypeInfoResolver);
         Assert.False(options.WriteIndented);
+        Assert.Equal(
+            """{"name":"Ada","tags":[]}""",
+            JsonSerializer.Serialize(new Contract { Name = "Ada" }, options));
     }
 
     [Fact]
@@ -65,8 +69,13 @@ public sealed class CommonJsonOptionsTests
         services.AddCommonJson();
 
         using var provider = services.BuildServiceProvider();
-        Assert.True(provider.GetRequiredService<IOptions<MvcJsonOptions>>().Value.JsonSerializerOptions.RespectNullableAnnotations);
-        Assert.True(provider.GetRequiredService<IOptions<HttpJsonOptions>>().Value.SerializerOptions.RespectNullableAnnotations);
+        var mvcOptions = provider.GetRequiredService<IOptions<MvcJsonOptions>>().Value.JsonSerializerOptions;
+        var httpOptions = provider.GetRequiredService<IOptions<HttpJsonOptions>>().Value.SerializerOptions;
+
+        Assert.True(mvcOptions.RespectNullableAnnotations);
+        Assert.Equal(System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, mvcOptions.DefaultIgnoreCondition);
+        Assert.True(httpOptions.RespectNullableAnnotations);
+        Assert.Equal(System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, httpOptions.DefaultIgnoreCondition);
     }
 
     private sealed record Contract

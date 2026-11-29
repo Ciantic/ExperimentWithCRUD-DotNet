@@ -95,6 +95,31 @@ public sealed class TypeScriptEmitterTests
     }
 
     [Fact]
+    public void ResponseRequirednessFollowsIgnoreConditionNotRequiredKeyword()
+    {
+        // CommonJsonOptions.Default omits nulls when writing, so even a `required` nullable
+        // response member can be absent.
+        var output = new TypeScriptEmitter().Emit([typeof(SampleResponse)]);
+
+        Assert.Contains("ready: boolean;", output, StringComparison.Ordinal);
+        Assert.Contains("requiredNote?: string | null;", output, StringComparison.Ordinal);
+        Assert.Contains("requiredNote: z.exactOptional(z.string().nullable()),", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResponseNullablesAreOptionalWithAppliedCommonOptions()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        CommonJsonOptions.ApplyTo(options);
+
+        var output = new TypeScriptEmitter(options).Emit([typeof(SampleResponse)]);
+
+        Assert.Contains("note?: string | null;", output, StringComparison.Ordinal);
+        Assert.Contains("requiredNote?: string | null;", output, StringComparison.Ordinal);
+        Assert.Contains("requiredNote: z.exactOptional(z.string().nullable()),", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmitsExtensionDataAsTopLevelCatchAll()
     {
         var output = new TypeScriptEmitter().Emit([typeof(ExtensionDataContract)]);
@@ -228,6 +253,8 @@ public sealed class TypeScriptEmitterTests
         public bool Ready { get; init; }
 
         public string? Note { get; init; }
+
+        public required string? RequiredNote { get; init; }
     }
 
     public sealed record ExtensionDataContract

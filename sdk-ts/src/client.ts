@@ -300,6 +300,10 @@ function resolveError<TErr extends ApiError>(
   return new UnexpectedApiError(status, body, code);
 }
 
+/**
+ * Reads the stable domain error code the server puts in the `code` problem-details
+ * extension. `type` is deliberately ignored: ASP.NET fills it with an RFC URL.
+ */
 function extractErrorCode(body: unknown): string | undefined {
   if (typeof body !== "object" || body === null) {
     return undefined;
@@ -308,10 +312,6 @@ function extractErrorCode(body: unknown): string | undefined {
   const record = body as Record<string, unknown>;
   if (typeof record["code"] === "string" && record["code"].length > 0) {
     return record["code"];
-  }
-
-  if (typeof record["type"] === "string" && record["type"].length > 0) {
-    return record["type"];
   }
 
   return undefined;

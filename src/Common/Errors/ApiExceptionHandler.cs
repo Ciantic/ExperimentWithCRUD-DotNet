@@ -26,11 +26,24 @@ internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsS
         };
         problem.Extensions["code"] = apiException.Code;
 
-        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        // TryWriteAsync returns false (instead of throwing) when no writer accepts the request's
+        // Accept header; the client still gets the structured body the SDK relies on.
+        var written = await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problem,
+            Exception = exception,
         });
+
+        if (!written)
+        {
+            await httpContext.Response.WriteAsJsonAsync(
+                problem,
+                options: null,
+                contentType: "application/problem+json",
+                cancellationToken);
+        }
+
         return true;
     }
 }

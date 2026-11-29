@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApiClient } from "../src/client.ts";
 import { UnauthorizedError, UnexpectedApiError } from "../src/errors.ts";
-import { userLogout, userMe } from "../src/generated/operations.ts";
+import { AlreadyLoggedInError, userLogin, userLogout, userMe } from "../src/generated/operations.ts";
 import { batch } from "../src/operations.ts";
 
 const jsonResponse = (status, body) =>
@@ -11,10 +11,12 @@ const jsonResponse = (status, body) =>
     headers: { "content-type": "application/json" },
   });
 
+const rfcType = "https://tools.ietf.org/html/rfc9110#section-15.5.2";
+
 test("undeclared built-in status becomes UnexpectedApiError", async () => {
   const client = new ApiClient({
     baseUrl: "https://example.test",
-    fetch: async () => jsonResponse(401, { type: "unauthorized", title: "Unauthorized" }),
+    fetch: async () => jsonResponse(401, { type: rfcType, title: "Unauthorized", status: 401 }),
   });
 
   const result = await client.safeExec(userLogout());
@@ -25,13 +27,47 @@ test("undeclared built-in status becomes UnexpectedApiError", async () => {
   }
   assert.ok(result.error instanceof UnexpectedApiError);
   assert.equal(result.error.status, 401);
-  assert.equal(result.error.code, "unauthorized");
+  // `type` is an RFC URL, not a domain code, so it must not leak into `code`.
+  assert.equal(result.error.code, "unexpected_error");
+});
+
+test("declared ApiException is matched by its code extension", async () => {
+  const client = new ApiClient({
+    baseUrl: "https://example.test",
+    fetch: async () =>
+      jsonResponse(409, { title: "User is already logged in.", status: 409, code: "already_logged_in" }),
+  });
+
+  const result = await client.safeExec(userLogin({ username: "a", password: "b" }));
+
+  assert.equal(result.ok, false);
+  if (result.ok) {
+    return;
+  }
+  assert.ok(result.error instanceof AlreadyLoggedInError);
+  assert.equal(result.error.code, "already_logged_in");
+});
+
+test("status matching a coded error but with another code falls back", async () => {
+  const client = new ApiClient({
+    baseUrl: "https://example.test",
+    fetch: async () => jsonResponse(409, { title: "Conflict", status: 409, code: "other" }),
+  });
+
+  const result = await client.safeExec(userLogin({ username: "a", password: "b" }));
+
+  assert.equal(result.ok, false);
+  if (result.ok) {
+    return;
+  }
+  assert.ok(result.error instanceof UnexpectedApiError);
+  assert.equal(result.error.code, "other");
 });
 
 test("declared built-in status retains its endpoint error type", async () => {
   const client = new ApiClient({
     baseUrl: "https://example.test",
-    fetch: async () => jsonResponse(401, { type: "unauthorized", title: "Unauthorized" }),
+    fetch: async () => jsonResponse(401, { type: rfcType, title: "Unauthorized", status: 401 }),
   });
 
   const result = await client.safeExec(userMe());

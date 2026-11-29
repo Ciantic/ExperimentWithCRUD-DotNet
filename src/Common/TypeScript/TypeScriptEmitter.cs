@@ -797,15 +797,19 @@ public sealed class TypeScriptEmitter
             var isPresent = IsPresentType(prop.PropertyType, out var presentInner);
             var effectiveType = isPresent ? presentInner : prop.PropertyType;
 
+            // Present<T> wraps the annotated type, so its nullability comes from the generic argument.
+            // Otherwise use the serializer's own view of the member (honors [AllowNull]/[MaybeNull] and
+            // is what RespectNullableAnnotations enforces): set-side for requests, get-side for responses.
             var isNullable = isPresent
                 ? (nullability?.GenericTypeArguments.FirstOrDefault()?.ReadState == NullabilityState.Nullable
                     || Nullable.GetUnderlyingType(effectiveType) is not null)
-                : (nullability?.ReadState == NullabilityState.Nullable
-                    || Nullable.GetUnderlyingType(effectiveType) is not null);
+                : isRequestType ? prop.IsSetNullable : prop.IsGetNullable;
 
+            // Requests: only `required` members must be present (RespectNullableAnnotations restricts
+            // null values, not missing members). Responses: present unless the ignore condition in
+            // effect can omit the member when writing.
             var isRequired = !isPresent
-                && (prop.IsRequired
-                    || (!isRequestType && !isNullable && !HasDefaultOptionalJsonIgnore(memberInfo)));
+                && (isRequestType ? prop.IsRequired : IsAlwaysWritten(memberInfo, isNullable));
 
             var tsType = ToTsType(effectiveType, isNullable);
             var propOptional = !isRequired ? "?" : "";
@@ -1260,8 +1264,18 @@ public sealed class TypeScriptEmitter
         _typeNames[type] = candidate;
     }
 
-    private static bool HasDefaultOptionalJsonIgnore(PropertyInfo? prop) =>
-        prop?.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition == JsonIgnoreCondition.WhenWritingNull;
+    private bool IsAlwaysWritten(PropertyInfo? member, bool isNullable)
+    {
+        var condition = member?.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition
+            ?? _jsonOptions.DefaultIgnoreCondition;
+
+        return condition switch
+        {
+            JsonIgnoreCondition.Never or JsonIgnoreCondition.WhenReading => true,
+            JsonIgnoreCondition.WhenWritingNull => !isNullable,
+            _ => false,
+        };
+    }
 
     private static bool IsExtensionDataProperty(System.Text.Json.Serialization.Metadata.JsonPropertyInfo prop) =>
         prop.AttributeProvider is MemberInfo member
@@ -1525,13 +1539,8 @@ public sealed class TypeScriptEmitter
 
     private static (int StatusCode, string Code) ResolveApiExceptionMetadata(Type exceptionType)
     {
-        if (exceptionType.GetCustomAttribute<ApiErrorAttribute>() is { } attr)
-        {
-            return (attr.StatusCode, attr.Code);
-        }
-
-        throw new InvalidOperationException(
-            $"ApiException '{exceptionType.FullName}' must have [ApiError(statusCode, code)].");
+        var attr = ApiErrorAttribute.Get(exceptionType);
+        return (attr.StatusCode, attr.Code);
     }
 
     private static string ToErrorClassName(string exceptionName) =>

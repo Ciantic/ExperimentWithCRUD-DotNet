@@ -29,6 +29,7 @@ public static class CommonJsonOptions
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        options.DefaultIgnoreCondition = Default.DefaultIgnoreCondition;
         options.RespectNullableAnnotations = Default.RespectNullableAnnotations;
         options.TypeInfoResolver = Default.TypeInfoResolver;
     }
