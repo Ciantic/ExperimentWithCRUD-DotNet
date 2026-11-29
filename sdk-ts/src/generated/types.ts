@@ -10,8 +10,7 @@ export type BatchEntry = {
   path?: string | null;
   body?: unknown | null;
   operations?: BatchEntry[] | null;
-  abortParentOnFailure: boolean;
-  isTransaction: boolean;
+  abortParentOnFailure?: boolean;
 };
 export const BatchEntrySchema: z.ZodType<BatchEntry, unknown> = z.object({
   id: z.exactOptional(z.string().nullable()),
@@ -20,8 +19,7 @@ export const BatchEntrySchema: z.ZodType<BatchEntry, unknown> = z.object({
   path: z.exactOptional(z.string().nullable()),
   body: z.exactOptional(z.unknown().nullable()),
   operations: z.exactOptional(z.lazy(() => z.array(BatchEntrySchema)).nullable()),
-  abortParentOnFailure: z.boolean(),
-  isTransaction: z.boolean(),
+  abortParentOnFailure: z.exactOptional(z.boolean()),
 });
 
 export type BatchEntryResult = {
@@ -48,7 +46,7 @@ export type ValidationProblemDetails = {
   detail?: string | null;
   instance?: string | null;
   errors: Record<string, string[]>;
-  extensions: Record<string, unknown>;
+  [key: string]: unknown;
 };
 export const ValidationProblemDetailsSchema: z.ZodType<ValidationProblemDetails, unknown> = z.object({
   type: z.exactOptional(z.string().nullable()),
@@ -57,8 +55,7 @@ export const ValidationProblemDetailsSchema: z.ZodType<ValidationProblemDetails,
   detail: z.exactOptional(z.string().nullable()),
   instance: z.exactOptional(z.string().nullable()),
   errors: z.record(z.string(), z.array(z.string())),
-  extensions: z.record(z.string(), z.unknown()),
-});
+}).catchall(z.unknown());
 
 export type InvoiceField = "id" | "tenantId" | "number" | "customerId" | "sellerId" | "language" | "issueDate" | "dueDate" | "netAmount" | "taxAmount" | "totalAmount" | "notes" | "createdAt" | "updatedAt" | "deletedAt" | "version";
 export const InvoiceFieldSchema: z.ZodType<InvoiceField> = z.enum(["id", "tenantId", "number", "customerId", "sellerId", "language", "issueDate", "dueDate", "netAmount", "taxAmount", "totalAmount", "notes", "createdAt", "updatedAt", "deletedAt", "version"]);
@@ -397,7 +394,7 @@ export type ProblemDetails = {
   status?: number | null;
   detail?: string | null;
   instance?: string | null;
-  extensions: Record<string, unknown>;
+  [key: string]: unknown;
 };
 export const ProblemDetailsSchema: z.ZodType<ProblemDetails, unknown> = z.object({
   type: z.exactOptional(z.string().nullable()),
@@ -405,8 +402,7 @@ export const ProblemDetailsSchema: z.ZodType<ProblemDetails, unknown> = z.object
   status: z.exactOptional(z.number().int().nullable()),
   detail: z.exactOptional(z.string().nullable()),
   instance: z.exactOptional(z.string().nullable()),
-  extensions: z.record(z.string(), z.unknown()),
-});
+}).catchall(z.unknown());
 
 export type InvoicePatch = {
   id: InvoiceId;
@@ -452,7 +448,7 @@ export type InvoiceInsert = {
 export const InvoiceInsertSchema: z.ZodType<InvoiceInsert, unknown> = z.object({
   id: z.exactOptional(InvoiceIdSchema.nullable()),
   tenantId: TenantIdSchema,
-  number: z.exactOptional(z.string().regex(new RegExp("^[A-Za-z0-9]\u002B$")).nullable()),
+  number: z.exactOptional(z.string().regex(new RegExp("^(?:^[A-Za-z0-9]\u002B$)$")).nullable()),
   customerId: z.exactOptional(CustomerIdSchema.nullable()),
   sellerId: z.exactOptional(SellerIdSchema.nullable()),
   language: z.exactOptional(LanguageCodeSchema.nullable()),
@@ -467,12 +463,12 @@ export const InvoiceInsertSchema: z.ZodType<InvoiceInsert, unknown> = z.object({
 export type LoginRequest = {
   username: string;
   password: string;
-  rememberMe: boolean;
+  rememberMe?: boolean;
 };
 export const LoginRequestSchema: z.ZodType<LoginRequest, unknown> = z.object({
   username: z.string(),
   password: z.string(),
-  rememberMe: z.boolean(),
+  rememberMe: z.exactOptional(z.boolean()),
 });
 
 export type MembershipPermissionsResponse = {

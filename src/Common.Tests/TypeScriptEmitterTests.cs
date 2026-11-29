@@ -1,6 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Common.Serialization;
 using Common.TypeScript;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Common.Tests;
 
@@ -31,7 +35,7 @@ public sealed class TypeScriptEmitterTests
         Assert.Contains("optionalText: z.exactOptional(z.string()),", output, StringComparison.Ordinal);
         Assert.Contains("nullableCode?: string | null;", output, StringComparison.Ordinal);
         Assert.Contains(
-            "nullableCode: z.exactOptional(z.string().regex(new RegExp(\"^[A-Z]\\u002B$\")).nullable()),",
+            "nullableCode: z.exactOptional(z.string().regex(new RegExp(\"^(?:^[A-Z]\\u002B$)$\")).nullable()),",
             output,
             StringComparison.Ordinal);
     }
@@ -58,6 +62,106 @@ public sealed class TypeScriptEmitterTests
         Assert.Contains("export type BigCounter = bigint;", output, StringComparison.Ordinal);
         Assert.Contains("export const BigCounterSchema = z.string().regex(/^\\d+$/).transform((s) => BigInt(s));", output, StringComparison.Ordinal);
         Assert.Contains("export const BigIntContractSchema: z.ZodType<BigIntContract, unknown> = z.object({", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitsJsonRequirednessForRequestTypes()
+    {
+        var api = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor(),
+            HttpMethod = "POST",
+            RelativePath = "api/test",
+        };
+        api.ParameterDescriptions.Add(new ApiParameterDescription
+        {
+            Name = "request",
+            Source = BindingSource.Body,
+            Type = typeof(SampleRequest),
+        });
+        api.SupportedResponseTypes.Add(new ApiResponseType
+        {
+            StatusCode = 200,
+            Type = typeof(SampleResponse),
+        });
+
+        var output = new TypeScriptEmitter().Emit(CreateApiDescriptions(api));
+
+        Assert.Contains("name: string;", output, StringComparison.Ordinal);
+        Assert.Contains("requiredNullable: string | null;", output, StringComparison.Ordinal);
+        Assert.Contains("rememberMe?: boolean;", output, StringComparison.Ordinal);
+        Assert.Contains("ready: boolean;", output, StringComparison.Ordinal);
+        Assert.Contains("note?: string | null;", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitsExtensionDataAsTopLevelCatchAll()
+    {
+        var output = new TypeScriptEmitter().Emit([typeof(ExtensionDataContract)]);
+
+        Assert.DoesNotContain("extensions:", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ignored:", output, StringComparison.Ordinal);
+        Assert.Contains("[key: string]: unknown;", output, StringComparison.Ordinal);
+        Assert.Contains(
+            "}).catchall(z.unknown());",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OperationsRejectRouteParameters()
+    {
+        var api = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor(),
+            HttpMethod = "GET",
+            RelativePath = "api/items/{id}",
+        };
+        api.ParameterDescriptions.Add(new ApiParameterDescription
+        {
+            Name = "id",
+            Source = BindingSource.Path,
+            Type = typeof(Guid),
+        });
+
+        var exception = Assert.Throws<NotSupportedException>(
+            () => new TypeScriptEmitter().EmitOperations(CreateApiDescriptions(api)));
+
+        Assert.Contains("parameter 'id'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OperationsRejectPlainQueryParameters()
+    {
+        var api = new ApiDescription
+        {
+            ActionDescriptor = new ActionDescriptor(),
+            HttpMethod = "GET",
+            RelativePath = "api/items",
+        };
+        api.ParameterDescriptions.Add(new ApiParameterDescription
+        {
+            Name = "page",
+            Source = BindingSource.Query,
+            Type = typeof(int),
+        });
+
+        var exception = Assert.Throws<NotSupportedException>(
+            () => new TypeScriptEmitter().EmitOperations(CreateApiDescriptions(api)));
+
+        Assert.Contains("parameter 'page'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitCallsDoNotReuseRegisteredTypes()
+    {
+        var emitter = new TypeScriptEmitter();
+        emitter.Emit([typeof(SampleContract)]);
+
+        var output = emitter.Emit([typeof(BigIntContract)]);
+
+        Assert.DoesNotContain("SampleContract", output, StringComparison.Ordinal);
+        Assert.Contains("BigIntContract", output, StringComparison.Ordinal);
     }
 
     public readonly record struct BigCounter(long Value) : ITypeScriptType
@@ -108,5 +212,45 @@ public sealed class TypeScriptEmitterTests
         public required string Name { get; init; }
 
         public IReadOnlyList<RecursiveNode>? Children { get; init; }
+    }
+
+    public sealed record SampleRequest
+    {
+        public required string Name { get; init; }
+
+        public required string? RequiredNullable { get; init; }
+
+        public bool RememberMe { get; init; }
+    }
+
+    public sealed record SampleResponse
+    {
+        public bool Ready { get; init; }
+
+        public string? Note { get; init; }
+    }
+
+    public sealed record ExtensionDataContract
+    {
+        public required string Name { get; init; }
+
+        [JsonExtensionData]
+        public Dictionary<string, object?> Extensions { get; init; } = [];
+
+        [JsonIgnore]
+        public string Ignored { get; init; } = "ignored";
+    }
+
+    private static TestApiDescriptionProvider CreateApiDescriptions(
+        params ApiDescription[] descriptions) =>
+        new TestApiDescriptionProvider(
+            new ApiDescriptionGroupCollection(
+                [new ApiDescriptionGroup("tests", descriptions)],
+                1));
+
+    private sealed class TestApiDescriptionProvider(ApiDescriptionGroupCollection groups)
+        : IApiDescriptionGroupCollectionProvider
+    {
+        public ApiDescriptionGroupCollection ApiDescriptionGroups { get; } = groups;
     }
 }

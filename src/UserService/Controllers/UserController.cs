@@ -132,5 +132,6 @@ public sealed record LoginRequest
 }
 
 /// <summary>Thrown when an authenticated user attempts to log in again.</summary>
+[ApiError(StatusCodes.Status409Conflict, "already_logged_in")]
 public sealed class AlreadyLoggedInException()
     : ApiException(StatusCodes.Status409Conflict, "already_logged_in", "User is already logged in.");

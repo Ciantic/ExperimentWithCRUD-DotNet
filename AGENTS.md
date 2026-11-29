@@ -13,6 +13,7 @@ This repository showcases the **source generators** (`Common` + `Common.SourceGe
 - Backend: `dotnet run --project src/TestBackend`
 - Disposable backend DB: `dotnet run --project src/TestBackend -- --test-db`
 - Generated schema (model DDL + schema scripts): `dotnet run --project src/TestBackend -- --show-schema`
+- Generated TypeScript SDK: `dotnet run --project src/TestBackend -- --emit-ts <sdk output directory>`
 - Mock data JSON: `dotnet run --project src/TestBackend -- --mock-json`
 
 ## Key Rules

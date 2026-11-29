@@ -43,6 +43,7 @@ public sealed class TypeScriptEmitter
     private readonly HashSet<Type> _visiting = [];
     private readonly HashSet<Type> _visited = [];
     private readonly HashSet<Type> _recursiveTypes = [];
+    private readonly HashSet<Type> _requestTypes = [];
     private bool _usesBrand;
     private bool _usesSelectedFields;
 
@@ -58,48 +59,36 @@ public sealed class TypeScriptEmitter
     {
         ArgumentNullException.ThrowIfNull(apiDescriptions);
 
-        var rootTypes = new List<Type>();
+        ResetState();
+
         var descriptions = apiDescriptions.ApiDescriptionGroups.Items
             .SelectMany(group => group.Items)
             .OrderBy(d => d.RelativePath, StringComparer.Ordinal)
-            .ThenBy(d => d.HttpMethod, StringComparer.Ordinal);
+            .ThenBy(d => d.HttpMethod, StringComparer.Ordinal)
+            .ToArray();
 
-        foreach (var api in descriptions)
-        {
-            foreach (var param in api.ParameterDescriptions)
-            {
-                if (IsQueryPayloadBinder(param)
-                    || param.Source == BindingSource.Body
-                    || param.Source == BindingSource.Query)
-                {
-                    if (param.Type is not null)
-                    {
-                        rootTypes.Add(param.Type);
-                    }
-                }
-            }
-
-            foreach (var response in api.SupportedResponseTypes.OrderBy(r => r.StatusCode))
-            {
-                if (response.Type is not null && response.Type != typeof(void))
-                {
-                    rootTypes.Add(response.Type);
-                }
-            }
-        }
-
-        return Emit(rootTypes);
+        RegisterReferencedTypes(descriptions);
+        RegisterType(typeof(ProblemDetails));
+        RegisterType(typeof(ValidationProblemDetails));
+        return EmitRegisteredTypes();
     }
 
     public string Emit(IEnumerable<Type> rootTypes)
     {
         ArgumentNullException.ThrowIfNull(rootTypes);
 
+        ResetState();
+
         foreach (var type in rootTypes)
         {
             RegisterType(type);
         }
 
+        return EmitRegisteredTypes();
+    }
+
+    private string EmitRegisteredTypes()
+    {
         var body = new StringBuilder();
         foreach (var type in _orderedTypes)
         {
@@ -130,6 +119,8 @@ public sealed class TypeScriptEmitter
     {
         ArgumentNullException.ThrowIfNull(apiDescriptions);
 
+        ResetState();
+
         var descriptions = apiDescriptions.ApiDescriptionGroups.Items
             .SelectMany(group => group.Items)
             .Where(api => !IsBatchController(api))
@@ -137,28 +128,20 @@ public sealed class TypeScriptEmitter
             .ThenBy(d => d.HttpMethod, StringComparer.Ordinal)
             .ToArray();
 
-        // Ensure _typeNames is populated for all referenced types.
-        foreach (var api in descriptions)
-        {
-            foreach (var param in api.ParameterDescriptions)
-            {
-                if ((IsQueryPayloadBinder(param) || param.Source == BindingSource.Body) && param.Type is not null)
-                {
-                    RegisterType(param.Type);
-                }
-            }
-
-            foreach (var response in api.SupportedResponseTypes)
-            {
-                if (response.Type is not null && response.Type != typeof(void))
-                {
-                    RegisterType(response.Type);
-                }
-            }
-        }
-
+        RegisterReferencedTypes(apiDescriptions.ApiDescriptionGroups.Items
+            .SelectMany(group => group.Items));
         RegisterType(typeof(ProblemDetails));
         RegisterType(typeof(ValidationProblemDetails));
+
+        foreach (var api in descriptions)
+        {
+            foreach (var param in api.ParameterDescriptions.Where(IsUnsupportedUrlParameter))
+            {
+                throw new NotSupportedException(
+                    $"Cannot emit TypeScript operation for {api.HttpMethod ?? "GET"} /{api.RelativePath}: "
+                    + $"parameter '{param.Name}' from {DescribeBindingSource(param.Source)} is not supported.");
+            }
+        }
 
         var customErrors = new Dictionary<Type, (string Name, int StatusCode, string Code)>();
         var builtinErrorsUsed = new HashSet<string>(StringComparer.Ordinal);
@@ -365,6 +348,95 @@ public sealed class TypeScriptEmitter
             && binderType.GetGenericTypeDefinition() == typeof(QueryPayloadModelBinder<>);
     }
 
+    private static bool IsUnsupportedUrlParameter(ApiParameterDescription param) =>
+        param.Source == BindingSource.Path
+        || (param.Source == BindingSource.Query && !IsQueryPayloadBinder(param));
+
+    private static string DescribeBindingSource(BindingSource? source) =>
+        source?.DisplayName ?? source?.Id ?? "an unknown source";
+
+    private void RegisterReferencedTypes(IEnumerable<ApiDescription> descriptions)
+    {
+        var apiDescriptions = descriptions as IReadOnlyCollection<ApiDescription>
+            ?? descriptions.ToArray();
+
+        foreach (var api in apiDescriptions)
+        {
+            foreach (var param in api.ParameterDescriptions)
+            {
+                if ((IsQueryPayloadBinder(param)
+                    || param.Source == BindingSource.Body
+                    || param.Source == BindingSource.Query)
+                    && param.Type is not null)
+                {
+                    MarkRequestType(param.Type);
+                }
+            }
+        }
+
+        foreach (var api in apiDescriptions)
+        {
+            foreach (var param in api.ParameterDescriptions)
+            {
+                if ((IsQueryPayloadBinder(param)
+                    || param.Source == BindingSource.Body
+                    || param.Source == BindingSource.Query)
+                    && param.Type is not null)
+                {
+                    RegisterType(param.Type);
+                }
+            }
+
+            foreach (var response in api.SupportedResponseTypes.OrderBy(r => r.StatusCode))
+            {
+                if (response.Type is not null && response.Type != typeof(void))
+                {
+                    RegisterType(response.Type);
+                }
+            }
+        }
+    }
+
+    private void MarkRequestType(Type type)
+    {
+        type = UnwrapNullable(type);
+
+        if (!_requestTypes.Add(type) || IsPrimitiveBuiltin(type))
+        {
+            return;
+        }
+
+        if (TryGetCollectionElementType(type, out var elementType))
+        {
+            MarkRequestType(elementType);
+            return;
+        }
+
+        if (IsDictionaryType(type, out var keyType, out var valueType))
+        {
+            MarkRequestType(keyType);
+            MarkRequestType(valueType);
+            return;
+        }
+
+        if (ImplementsITypeScriptType(type) || ImplementsIGuidId(type) || type.IsEnum)
+        {
+            return;
+        }
+
+        var typeInfo = _jsonOptions.GetTypeInfo(type);
+        foreach (var prop in typeInfo.Properties.Where(IsEmittedProperty))
+        {
+            var propType = prop.PropertyType;
+            if (IsPresentType(propType, out var inner))
+            {
+                propType = inner;
+            }
+
+            MarkRequestType(propType);
+        }
+    }
+
     private void RegisterType(Type type)
     {
         type = UnwrapNullable(type);
@@ -433,6 +505,11 @@ public sealed class TypeScriptEmitter
         var typeInfo = _jsonOptions.GetTypeInfo(type);
         foreach (var prop in typeInfo.Properties)
         {
+            if (!IsEmittedProperty(prop))
+            {
+                continue;
+            }
+
             var propType = prop.PropertyType;
             if (IsPresentType(propType, out var inner))
             {
@@ -700,9 +777,20 @@ public sealed class TypeScriptEmitter
         var typeInfo = _jsonOptions.GetTypeInfo(type);
         var tsLines = new List<string>();
         var zodLines = new List<string>();
+        var hasExtensionData = false;
+        var isRequestType = _requestTypes.Contains(type);
 
         foreach (var prop in typeInfo.Properties)
         {
+            if (!IsEmittedProperty(prop))
+            {
+                if (IsExtensionDataProperty(prop))
+                {
+                    hasExtensionData = true;
+                }
+                continue;
+            }
+
             var memberInfo = prop.AttributeProvider as PropertyInfo;
             var nullability = memberInfo is not null ? NullabilityContext.Create(memberInfo) : null;
 
@@ -715,7 +803,9 @@ public sealed class TypeScriptEmitter
                 : (nullability?.ReadState == NullabilityState.Nullable
                     || Nullable.GetUnderlyingType(effectiveType) is not null);
 
-            var isRequired = !isPresent && !isNullable && !HasDefaultOptionalJsonIgnore(memberInfo);
+            var isRequired = !isPresent
+                && (prop.IsRequired
+                    || (!isRequestType && !isNullable && !HasDefaultOptionalJsonIgnore(memberInfo)));
 
             var tsType = ToTsType(effectiveType, isNullable);
             var propOptional = !isRequired ? "?" : "";
@@ -746,6 +836,10 @@ public sealed class TypeScriptEmitter
         {
             sb.AppendLine(line);
         }
+        if (hasExtensionData)
+        {
+            sb.AppendLine("  [key: string]: unknown;");
+        }
         sb.AppendLine("};");
 
         sb.Append("export const ").Append(name).Append("Schema: z.ZodType<").Append(name).AppendLine(", unknown> = z.object({");
@@ -753,7 +847,7 @@ public sealed class TypeScriptEmitter
         {
             sb.AppendLine(line);
         }
-        sb.AppendLine("});");
+        sb.Append(hasExtensionData ? "}).catchall(z.unknown());" : "});").AppendLine();
 
         if (TryGetQueryProjectionMetadata(type, out var entityName, out var fieldEnumType))
         {
@@ -1098,7 +1192,8 @@ public sealed class TypeScriptEmitter
 
             if (property.GetCustomAttribute<RegularExpressionAttribute>() is { } regex)
             {
-                zodExpr += $".regex(new RegExp({JsonSerializer.Serialize(regex.Pattern)}))";
+                var anchoredPattern = $"^(?:{regex.Pattern})$";
+                zodExpr += $".regex(new RegExp({JsonSerializer.Serialize(anchoredPattern)}))";
             }
         }
         else if (IsNumericType(UnwrapNullable(effectiveType))
@@ -1167,6 +1262,15 @@ public sealed class TypeScriptEmitter
 
     private static bool HasDefaultOptionalJsonIgnore(PropertyInfo? prop) =>
         prop?.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition == JsonIgnoreCondition.WhenWritingNull;
+
+    private static bool IsExtensionDataProperty(System.Text.Json.Serialization.Metadata.JsonPropertyInfo prop) =>
+        prop.AttributeProvider is MemberInfo member
+        && member.GetCustomAttribute<JsonExtensionDataAttribute>() is not null;
+
+    private static bool IsEmittedProperty(System.Text.Json.Serialization.Metadata.JsonPropertyInfo prop) =>
+        !IsExtensionDataProperty(prop)
+        && !(prop.AttributeProvider is MemberInfo member
+            && member.GetCustomAttribute<JsonIgnoreAttribute>() is { Condition: JsonIgnoreCondition.Always });
 
     private static Type UnwrapNullable(Type type) =>
         Nullable.GetUnderlyingType(type) ?? type;
@@ -1426,13 +1530,8 @@ public sealed class TypeScriptEmitter
             return (attr.StatusCode, attr.Code);
         }
 
-        if (Activator.CreateInstance(exceptionType) is ApiException instance)
-        {
-            return (instance.StatusCode, instance.Code);
-        }
-
         throw new InvalidOperationException(
-            $"ApiException '{exceptionType.FullName}' must either have [ApiError(statusCode, code)] or a parameterless constructor.");
+            $"ApiException '{exceptionType.FullName}' must have [ApiError(statusCode, code)].");
     }
 
     private static string ToErrorClassName(string exceptionName) =>
@@ -1455,4 +1554,17 @@ public sealed class TypeScriptEmitter
         || type == typeof(float)
         || type == typeof(double)
         || type == typeof(decimal);
+
+    private void ResetState()
+    {
+        _typeNames.Clear();
+        _usedNames.Clear();
+        _orderedTypes.Clear();
+        _visiting.Clear();
+        _visited.Clear();
+        _recursiveTypes.Clear();
+        _requestTypes.Clear();
+        _usesBrand = false;
+        _usesSelectedFields = false;
+    }
 }

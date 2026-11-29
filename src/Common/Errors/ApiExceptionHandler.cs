@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Common.Errors;
 
-internal sealed class ApiExceptionHandler : IExceptionHandler
+internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsService) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
@@ -22,12 +22,15 @@ internal sealed class ApiExceptionHandler : IExceptionHandler
         var problem = new ProblemDetails
         {
             Status = apiException.StatusCode,
-            Type = apiException.Code,
             Title = apiException.Message,
         };
         problem.Extensions["code"] = apiException.Code;
 
-        await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
+        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails = problem,
+        });
         return true;
     }
 }

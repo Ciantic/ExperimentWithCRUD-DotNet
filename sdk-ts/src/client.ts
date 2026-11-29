@@ -1,19 +1,12 @@
 import {
   type ApiError,
-  BadRequestError,
   BatchRollbackError,
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  UnauthorizedError,
   UnexpectedApiError,
 } from "./errors.ts";
 import {
   type BatchEntry,
   type BatchEntryResult,
   BatchEntryResultSchema,
-  type ProblemDetails,
-  type ValidationProblemDetails,
 } from "./generated/types.ts";
 import type {
   AnyOperation,
@@ -216,7 +209,6 @@ function toBatchEntry(op: BatchChild): BatchEntry {
       ...(op.id !== undefined ? { id: op.id } : {}),
       ...(op.body !== undefined ? { body: op.body } : {}),
       abortParentOnFailure: false,
-      isTransaction: false,
     };
   }
 
@@ -225,7 +217,6 @@ function toBatchEntry(op: BatchChild): BatchEntry {
     operations: op.operations.map(toBatchEntry),
     ...(op.id !== undefined ? { id: op.id } : {}),
     abortParentOnFailure: op.abortParentOnFailure ?? false,
-    isTransaction: true,
   };
 }
 
@@ -306,20 +297,7 @@ function resolveError<TErr extends ApiError>(
     return byStatus.parse(body);
   }
 
-  switch (status) {
-    case 400:
-      return new BadRequestError(body as ProblemDetails | ValidationProblemDetails) as unknown as UnexpectedApiError;
-    case 401:
-      return new UnauthorizedError(body as ProblemDetails | undefined) as unknown as UnexpectedApiError;
-    case 403:
-      return new ForbiddenError(body as ProblemDetails | undefined) as unknown as UnexpectedApiError;
-    case 404:
-      return new NotFoundError(body as ProblemDetails) as unknown as UnexpectedApiError;
-    case 409:
-      return new ConflictError(body as ProblemDetails) as unknown as UnexpectedApiError;
-    default:
-      return new UnexpectedApiError(status, body, code);
-  }
+  return new UnexpectedApiError(status, body, code);
 }
 
 function extractErrorCode(body: unknown): string | undefined {

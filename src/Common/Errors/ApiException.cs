@@ -12,8 +12,8 @@ public abstract class ApiException(int statusCode, string code, string message) 
 }
 
 /// <summary>
-/// Optional metadata attribute for <see cref="ApiException"/> subclasses that do not
-/// expose a parameterless constructor.
+/// Supplies the HTTP status and stable API error code for an <see cref="ApiException"/>
+/// so generators do not need to instantiate the exception.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ApiErrorAttribute(int statusCode, string code) : Attribute
