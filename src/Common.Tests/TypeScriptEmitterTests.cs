@@ -55,6 +55,18 @@ public sealed class TypeScriptEmitterTests
     }
 
     [Fact]
+    public void EmitsLazyForIndirectlyRecursiveProperties()
+    {
+        var emitter = new TypeScriptEmitter();
+        var output = emitter.Emit([typeof(RecursiveParent)]);
+
+        Assert.Contains(
+            "parent: z.exactOptional(z.lazy(() => RecursiveParentSchema).nullable()),",
+            output,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmitsTransformedOutputTypesSuchAsBigInt()
     {
         var emitter = new TypeScriptEmitter();
@@ -362,6 +374,18 @@ public sealed class TypeScriptEmitterTests
         public required string Name { get; init; }
 
         public IReadOnlyList<RecursiveNode>? Children { get; init; }
+    }
+
+    public sealed record RecursiveParent
+    {
+        public required string Name { get; init; }
+
+        public RecursiveChild? Child { get; init; }
+    }
+
+    public sealed record RecursiveChild
+    {
+        public RecursiveParent? Parent { get; init; }
     }
 
     public sealed record SampleRequest

@@ -137,7 +137,7 @@ internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
 
         // invoice_tenant_id_customer_id_fkey -> customer (tenant_id, id)
         builder.HasOne(x => x.Customer)
-            .WithMany()
+            .WithMany(x => x.Invoices)
             .HasForeignKey(x => new { x.TenantId, x.CustomerId })
             .HasPrincipalKey(x => new { x.TenantId, x.Id })
             .OnDelete(DeleteBehavior.NoAction);

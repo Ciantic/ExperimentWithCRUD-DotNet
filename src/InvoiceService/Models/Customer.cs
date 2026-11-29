@@ -51,6 +51,9 @@ public sealed record Customer
 
     [DbVersion]
     public long Version { get; init; }
+
+    [DbInclude]
+    public List<Invoice> Invoices { get; init; } = [];
 }
 
 /// <summary>Strongly typed customer identifier.</summary>

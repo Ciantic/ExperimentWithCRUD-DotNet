@@ -1413,7 +1413,7 @@ public sealed class TypeScriptEmitter
             return ContainsRecursiveReference(val, root);
         }
 
-        return _recursiveTypes.Contains(candidate) && _visiting.Contains(candidate);
+        return _recursiveTypes.Contains(candidate);
     }
 
     private void AssignTypeName(Type type)

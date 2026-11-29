@@ -231,11 +231,20 @@ export const InvoiceFieldSchema: z.ZodType<InvoiceField> = z.enum(["id", "tenant
 export type CustomerField = "id" | "tenantId" | "name" | "email" | "address" | "businessId" | "eInvoiceAddress" | "eInvoiceOperator" | "language" | "createdAt" | "updatedAt" | "version";
 export const CustomerFieldSchema: z.ZodType<CustomerField> = z.enum(["id", "tenantId", "name", "email", "address", "businessId", "eInvoiceAddress", "eInvoiceOperator", "language", "createdAt", "updatedAt", "version"]);
 
+export type CustomerInclude = {
+  invoices?: InvoiceQuery | null;
+};
+export const CustomerIncludeSchema: z.ZodType<CustomerInclude, unknown> = z.object({
+  invoices: z.exactOptional(z.lazy(() => InvoiceQuerySchema).nullable()),
+});
+
 export type CustomerReferenceInclude = {
   select?: CustomerField[] | null;
+  include?: CustomerInclude | null;
 };
 export const CustomerReferenceIncludeSchema: z.ZodType<CustomerReferenceInclude, unknown> = z.object({
   select: z.exactOptional(z.array(CustomerFieldSchema).nullable()),
+  include: z.exactOptional(CustomerIncludeSchema.nullable()),
 });
 
 export type InvoiceRowField = "id" | "tenantId" | "invoiceId" | "description" | "quantity" | "unit" | "unitPrice" | "taxRate" | "netAmount" | "taxAmount" | "totalAmount" | "createdAt" | "updatedAt" | "version";
@@ -417,6 +426,7 @@ export type CustomerProjection = {
   createdAt?: Date;
   updatedAt?: Date;
   version?: number;
+  invoices?: InvoiceProjection[];
 };
 export const CustomerProjectionSchema: z.ZodType<CustomerProjection, unknown> = z.object({
   id: z.exactOptional(CustomerIdSchema),
@@ -431,6 +441,7 @@ export const CustomerProjectionSchema: z.ZodType<CustomerProjection, unknown> = 
   createdAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
   updatedAt: z.exactOptional(z.iso.datetime({ offset: true }).transform((s) => new Date(s))),
   version: z.exactOptional(z.number().int()),
+  invoices: z.exactOptional(z.lazy(() => z.array(InvoiceProjectionSchema))),
 });
 
 export type CustomerFields = {
@@ -463,6 +474,12 @@ export const CustomerFieldSchemas: FieldSchemas<CustomerFields> = {
   version: z.number().int(),
 };
 
+export type CustomerIncluded<TInclude extends CustomerInclude | null | undefined> = (TInclude extends { readonly invoices: infer C extends InvoiceQuery } ? { invoices: InvoiceSelected<C>[] } : TInclude extends { readonly invoices?: infer C extends InvoiceQuery | null | undefined } ? InvoiceQuery extends NonNullable<C> ? { invoices?: InvoiceSelected<NonNullable<C>>[] } : unknown : unknown);
+
+export const CustomerIncludeSchemas = {
+  invoices: (subQuery: InvoiceQuery) => z.array(buildProjectionSchema<InvoiceProjection>(InvoiceFieldSchemas, subQuery, InvoiceIncludeSchemas)),
+};
+
 export type CustomerSelected<TQuery extends CustomerReferenceInclude | undefined = undefined> =
   SelectedFields<CustomerFields,
     TQuery extends { readonly select: infer S extends readonly CustomerField[] | null | undefined }
@@ -470,7 +487,11 @@ export type CustomerSelected<TQuery extends CustomerReferenceInclude | undefined
       : TQuery extends { readonly select?: infer S extends readonly CustomerField[] | null | undefined }
         ? (S extends readonly (infer K)[] ? (CustomerField extends K ? S : undefined) : undefined)
         : undefined
-  >;
+  > & (TQuery extends { readonly include: infer I extends CustomerInclude }
+    ? CustomerIncluded<I>
+    : TQuery extends { readonly include?: infer I extends CustomerInclude | null | undefined }
+      ? (CustomerInclude extends NonNullable<I> ? CustomerIncluded<NonNullable<I>> : unknown)
+      : unknown);
 
 export type InvoiceRowProjection = {
   id?: InvoiceRowId;
@@ -630,7 +651,7 @@ export const InvoiceFieldSchemas: FieldSchemas<InvoiceFields> = {
 export type InvoiceIncluded<TInclude extends InvoiceInclude | null | undefined> = (TInclude extends { readonly customer: infer C extends CustomerReferenceInclude } ? { customer: CustomerSelected<C> | null } : TInclude extends { readonly customer?: infer C extends CustomerReferenceInclude | null | undefined } ? CustomerReferenceInclude extends NonNullable<C> ? { customer?: CustomerSelected<NonNullable<C>> | null } : unknown : unknown) & (TInclude extends { readonly rows: infer C extends InvoiceRowQuery } ? { rows: InvoiceRowSelected<C>[] } : TInclude extends { readonly rows?: infer C extends InvoiceRowQuery | null | undefined } ? InvoiceRowQuery extends NonNullable<C> ? { rows?: InvoiceRowSelected<NonNullable<C>>[] } : unknown : unknown);
 
 export const InvoiceIncludeSchemas = {
-  customer: (subQuery: CustomerReferenceInclude) => buildProjectionSchema<CustomerProjection>(CustomerFieldSchemas, subQuery).nullable(),
+  customer: (subQuery: CustomerReferenceInclude) => buildProjectionSchema<CustomerProjection>(CustomerFieldSchemas, subQuery, CustomerIncludeSchemas).nullable(),
   rows: (subQuery: InvoiceRowQuery) => z.array(buildProjectionSchema<InvoiceRowProjection>(InvoiceRowFieldSchemas, subQuery)),
 };
 
